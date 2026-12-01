@@ -1,6 +1,7 @@
 package no.rutebanken.anshar.mapping;
 
 import no.rutebanken.anshar.config.AnsharConfiguration;
+import no.rutebanken.anshar.routes.mapping.VehicleJourney.VJMapping;
 import no.rutebanken.anshar.routes.mapping.VehicleJourney.VJMappingFileParser;
 import no.rutebanken.anshar.routes.mapping.VehicleJourney.VehicleJourney;
 import no.rutebanken.anshar.routes.mapping.VehicleJourney.VehicleJourneyCache;
@@ -13,6 +14,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -82,7 +84,7 @@ public class VJMappingTests {
     @Test
     void test_refill_whenParsingVjMappingCsvIsSuccessful_thenVjMappingCacheIsFilled() throws IOException {
         var expected = Map.of("KEY", new VehicleJourney(null, null, null, 1));
-        when(csvFileParser.parseVjMappingCsv()).thenReturn(expected);
+        when(csvFileParser.parseVjMappingCsv()).thenReturn(new VJMapping(expected, Map.of()));
 
         tested.refill();
 
@@ -93,7 +95,7 @@ public class VJMappingTests {
     void test_refill_whenCacheIsEmpty_thenRefillIt() throws IOException {
         VehicleJourney expectedVj = new VehicleJourney(null, null, null, 1);
         Map<String, VehicleJourney> expectedVjCache = Map.of("KEY", expectedVj);
-        when(csvFileParser.parseVjMappingCsv()).thenReturn(expectedVjCache);
+        when(csvFileParser.parseVjMappingCsv()).thenReturn(new VJMapping(expectedVjCache, Map.of()));
         doNothing().when(config).setVJCacheLoaded(true);
 
         assertTrue(MapUtils.isEmpty(tested.getVjCache()), "ineo VJ cache should not be filled");
@@ -109,7 +111,7 @@ public class VJMappingTests {
     void test_refill_whenCacheIsNotEmpty_thenClearAndRefillIt() throws IOException {
         // Arrange
         Map<String, VehicleJourney> expectedVjCache = Map.of("KEY", new VehicleJourney(null, null, null, 1));
-        when(csvFileParser.parseVjMappingCsv()).thenReturn(expectedVjCache);
+        when(csvFileParser.parseVjMappingCsv()).thenReturn(new VJMapping(expectedVjCache, Map.of()));
         // Make sure caches are not empty
         tested.getVjCache().put("@@@", new VehicleJourney(null, null, null, 1));
 
@@ -125,4 +127,23 @@ public class VJMappingTests {
     }
 
 
+    @Test
+    void test_findStopTimes_returnsRowsOfVehicleJourneyAtStopOrParentStop() throws IOException {
+        VehicleJourney atStop = new VehicleJourney("DS:VehicleJourney:1", "20261130", "080000", 1);
+        VehicleJourney otherStop = new VehicleJourney("DS:VehicleJourney:1", "20261130", "081000", 2);
+        Map<String, List<VehicleJourney>> byStop = Map.of(
+                "STOP1", List.of(atStop),
+                "PARENT1", List.of(atStop),
+                "STOP2", List.of(otherStop));
+        when(csvFileParser.parseVjMappingCsv()).thenReturn(new VJMapping(Map.of(),
+                Map.of("DS", Map.of("DS##3A##VehicleJourney##3A##1", byStop))));
+
+        tested.refill();
+
+        assertEquals(List.of(atStop), tested.findStopTimes("DS", "DS:VehicleJourney:1", List.of("STOP1", "PARENT1")),
+                "row indexed under stop and parent stop should be returned once, raw id should be normalized");
+        assertEquals(List.of(atStop), tested.findStopTimes("DS", "DS##3A##VehicleJourney##3A##1", List.of("PARENT1")));
+        assertTrue(tested.findStopTimes("OTHER", "DS:VehicleJourney:1", List.of("STOP1")).isEmpty());
+        assertTrue(tested.findStopTimes("DS", "DS:VehicleJourney:1", List.of("UNKNOWN")).isEmpty());
+    }
 }

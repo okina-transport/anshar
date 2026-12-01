@@ -165,6 +165,13 @@ public class SubscriptionSetup implements Serializable {
     @Getter
     @Setter
     private boolean overrideDestinationName = false;
+    /**
+     * When true, AimedDepartureTime of incoming SM/VM/ET calls is overridden with the theoretical time
+     * of the vehicle journey mapping file (vj.mapping.csv)
+     */
+    @Getter
+    @Setter
+    private boolean overrideAimedDepartureTime = false;
 
     @Getter
     @Setter

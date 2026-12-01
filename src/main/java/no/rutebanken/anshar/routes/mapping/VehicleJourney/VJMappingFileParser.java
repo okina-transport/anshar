@@ -2,8 +2,8 @@ package no.rutebanken.anshar.routes.mapping.VehicleJourney;
 
 
 import lombok.extern.slf4j.Slf4j;
+import no.rutebanken.anshar.data.util.CustomStringUtils;
 import no.rutebanken.anshar.util.MappingUtils;
-import no.rutebanken.anshar.util.StringUtils;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.csv.CSVRecord;
 
@@ -12,9 +12,12 @@ import org.springframework.stereotype.Component;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static no.rutebanken.anshar.util.CSVUtils.parseCsv;
 
@@ -36,41 +39,40 @@ public class VJMappingFileParser {
     }
 
     /**
-     * @return Map -> VehicleJourney mobi-iti id
+     * @return rows of the mapping file, indexed by Ineo key and by dataset/vehicle journey/stop
      * @throws IOException when CSV parsing fails
      */
-    public Map<String, VehicleJourney> parseVjMappingCsv() throws IOException {
+    public VJMapping parseVjMappingCsv() throws IOException {
         List<CSVRecord> records = parseCsv(vjMappingCsv, VJMappingHeaders.class, true);
         if (CollectionUtils.isEmpty(records)) {
             log.error("{} is empty, abort", vjMappingCsv.getName());
-            return Map.of();
+            return VJMapping.empty();
         }
-        Map<String, VehicleJourney> result = new HashMap<>();
+        Map<String, VehicleJourney> byIneoKey = new HashMap<>();
+        Map<String, Map<String, Map<String, List<VehicleJourney>>>> stopTimes = new HashMap<>();
         for (CSVRecord r : records) {
             String vehicleJourneyId = r.get(VJMappingHeaders.VEHICLE_JOURNEY_ID);
             String directionName = r.get(VJMappingHeaders.ROUTE_DIRECTION);
             String dateyyyyMMdd = r.get(VJMappingHeaders.DATE_YYYYMMDD);
             String timeHHmmss = r.get(VJMappingHeaders.TIME_HHMMSS);
             String datasetId = r.get(VJMappingHeaders.DATASET_ID);
+            String lineNumber = r.get(VJMappingHeaders.LINE_NUMBER);
             VehicleJourney vj = new VehicleJourney(vehicleJourneyId, dateyyyyMMdd, timeHHmmss, Integer.parseInt(r.get(VJMappingHeaders.POSITION)));
-            String key = MappingUtils.buildIneoVJKey(
-                    dateyyyyMMdd,
-                    timeHHmmss,
-                    r.get(VJMappingHeaders.LINE_NUMBER),
-                    directionName,
-                    r.get(VJMappingHeaders.ORIGINAL_STOP_ID),
-                    datasetId);
-            result.put(key, vj);
-            key = MappingUtils.buildIneoVJKey(
-                    dateyyyyMMdd,
-                    timeHHmmss,
-                    r.get(VJMappingHeaders.LINE_NUMBER),
-                    directionName,
-                    r.get(VJMappingHeaders.ORIGINAL_PARENT_STOP_ID),
-                    datasetId);
-            result.put(key, vj);
+
+            Map<String, List<VehicleJourney>> vjStopTimes = stopTimes
+                    .computeIfAbsent(datasetId, k -> new HashMap<>())
+                    .computeIfAbsent(CustomStringUtils.applyChouetteIdTransformation(vehicleJourneyId), k -> new HashMap<>());
+
+            // stop and parent stop may be equal: a row is indexed once per distinct stop id
+            Set<String> stopIds = new LinkedHashSet<>(List.of(r.get(VJMappingHeaders.ORIGINAL_STOP_ID), r.get(VJMappingHeaders.ORIGINAL_PARENT_STOP_ID)));
+            for (String stopId : stopIds) {
+                byIneoKey.put(MappingUtils.buildIneoVJKey(dateyyyyMMdd, timeHHmmss, lineNumber, directionName, stopId, datasetId), vj);
+                if (!stopId.isEmpty()) {
+                    vjStopTimes.computeIfAbsent(stopId, k -> new ArrayList<>()).add(vj);
+                }
+            }
         }
-        return result;
+        return new VJMapping(byIneoKey, stopTimes);
     }
 
 
@@ -85,26 +87,6 @@ public class VJMappingFileParser {
         POSITION,
         DATASET_ID
 
-    }
-
-
-
-    /**
-     * @param dateyyyyMMdd  date in format yyyyMMdd
-     * @param timeHHmmss    time in format HHmmss
-     * @param lineNumber    line number
-     * @param directionName A (= allée) or R (= retour)
-     * @param ineoStopId    INEO message stop id
-     * @return {dateyyyyMMdd},{timeHHmmss},{lineNumber},{directionName},{ineoStopId}
-     */
-    public static String buildIneoVJKey(String dateyyyyMMdd, String timeHHmmss, String lineNumber,
-                                        String directionName, String ineoStopId) {
-        return String.format("%s,%s,%s,%s,%s",
-                dateyyyyMMdd,
-                timeHHmmss,
-                StringUtils.removeLeadingZeros(lineNumber),
-                directionName,
-                ineoStopId);
     }
 
 }

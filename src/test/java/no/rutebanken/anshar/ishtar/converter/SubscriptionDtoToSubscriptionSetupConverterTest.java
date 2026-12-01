@@ -6,15 +6,17 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-public class SubscriptionDtoToSubscriptionSetupConverterTest {
+class SubscriptionDtoToSubscriptionSetupConverterTest {
 
     private final SubscriptionDtoToSubscriptionSetupConverter converter = new SubscriptionDtoToSubscriptionSetupConverter();
 
     @BeforeEach
-    public void setUp() {
+    void setUp() {
         ReflectionTestUtils.setField(converter, "inboundUrl", "http://localhost:8080/anshar");
     }
 
@@ -37,7 +39,7 @@ public class SubscriptionDtoToSubscriptionSetupConverterTest {
     }
 
     @Test
-    public void convert_mapsOperatorAndNetworkRef() {
+    void convert_mapsOperatorAndNetworkRef() {
         SubscriptionDto dto = baseDto();
         dto.setOperatorRef("OPERATOR:TARGET");
         dto.setNetworkRef("NETWORK:TARGET");
@@ -49,12 +51,31 @@ public class SubscriptionDtoToSubscriptionSetupConverterTest {
     }
 
     @Test
-    public void convert_withoutOperatorAndNetworkRef_leavesThemNull() {
+    void convert_withoutOperatorAndNetworkRef_leavesThemNull() {
         SubscriptionDto dto = baseDto();
 
         SubscriptionSetup target = converter.convert(dto);
 
         assertNull(target.getOperatorRefValue());
         assertNull(target.getNetworkRefValue());
+    }
+
+    @Test
+    void convert_mapsOverrideAimedDepartureTime() {
+        SubscriptionDto dto = baseDto();
+        dto.setOverrideAimedDepartureTime(true);
+
+        SubscriptionSetup target = converter.convert(dto);
+
+        assertTrue(target.isOverrideAimedDepartureTime());
+    }
+
+    @Test
+    void convert_withoutOverrideAimedDepartureTime_defaultsToFalse() {
+        SubscriptionDto dto = baseDto();
+
+        SubscriptionSetup target = converter.convert(dto);
+
+        assertFalse(target.isOverrideAimedDepartureTime());
     }
 }

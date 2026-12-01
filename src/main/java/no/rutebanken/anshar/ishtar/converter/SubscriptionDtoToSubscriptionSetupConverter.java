@@ -84,6 +84,7 @@ public class SubscriptionDtoToSubscriptionSetupConverter implements Converter<Su
             }
 
             target.setOverrideDestinationName(source.getOverrideDestinationName());
+            target.setOverrideAimedDepartureTime(Boolean.TRUE.equals(source.getOverrideAimedDepartureTime()));
             // required to avoid NPE on to SubscriptionSetup#buildUrl()
             target.setAddress(inboundUrl);
 
