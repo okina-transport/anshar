@@ -42,6 +42,7 @@ public class SubscriptionDto {
     private Boolean validated;
     private String currentStatus;
     private Boolean overrideDestinationName;
+    private Boolean overrideAimedDepartureTime;
     private Boolean generateSX;
     private String publishToDisplayAction;
     private Boolean skipHeader;

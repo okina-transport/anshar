@@ -59,6 +59,7 @@ public class SubscriptionDtoToDiscoverySubscriptionConverter implements Converte
                 target.setMappingAdapterId(source.getMappingAdapterId());
                 target.setActive(BooleanUtils.isTrue(source.getActive()));
                 target.setRestartTime(source.getRestartTime());
+                target.setOverrideAimedDepartureTime(BooleanUtils.isTrue(source.getOverrideAimedDepartureTime()));
             } else {
                 log.warn("Subscription has no discovery url defined, discard it: {}", source);
             }

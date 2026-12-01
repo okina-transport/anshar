@@ -191,6 +191,7 @@ public class SubscriptionConfig {
                 existingSubscription.setUpdateIntervalSeconds(incomingSubscription.getUpdateInterval().toSeconds());
                 existingSubscription.setPreviewIntervalSeconds(incomingSubscription.getPreviewInterval().toSeconds());
                 existingSubscription.setOverrideDestinationName(incomingSubscription.isOverrideDestinationName());
+                existingSubscription.setOverrideAimedDepartureTime(incomingSubscription.isOverrideAimedDepartureTime());
                 existingSubscription.setPublishToDisplayAction(incomingSubscription.getPublishToDisplayAction());
                 existingSubscription.setOperatorRefValue(incomingSubscription.getOperatorRefValue());
                 existingSubscription.setNetworkRefValue(incomingSubscription.getNetworkRefValue());
@@ -264,6 +265,7 @@ public class SubscriptionConfig {
                 existingSubscription.setSubscriptionIdBase(incomingSubscription.getSubscriptionIdBase());
                 existingSubscription.setActive(incomingSubscription.getActive());
                 existingSubscription.setRestartTime(incomingSubscription.getRestartTime());
+                existingSubscription.setOverrideAimedDepartureTime(incomingSubscription.isOverrideAimedDepartureTime());
             }
         }
     }
@@ -274,6 +276,7 @@ public class SubscriptionConfig {
             if (incomingSubscription.getSubscriptionIdBase().equals(subscription.getParentSubscriptionId())) {
                 subscription.setActive(incomingSubscription.getActive());
                 subscription.setRestartTime(incomingSubscription.getRestartTime());
+                subscription.setOverrideAimedDepartureTime(incomingSubscription.isOverrideAimedDepartureTime());
             }
         }
     }

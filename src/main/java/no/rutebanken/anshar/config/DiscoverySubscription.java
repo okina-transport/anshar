@@ -35,5 +35,6 @@ public class DiscoverySubscription implements Serializable {
     private String mappingAdapterId;
     private Boolean active;
     private String restartTime;
+    private boolean overrideAimedDepartureTime;
 
 }

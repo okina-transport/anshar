@@ -214,6 +214,7 @@ public class DiscoverySubscriptionCreator {
         idMappingPrefixes.add(discoveryParams.getDatasetId());
         newSubscription.setIdMappingPrefixes(idMappingPrefixes);
         newSubscription.setRestartTime(discoveryParams.getRestartTime());
+        newSubscription.setOverrideAimedDepartureTime(discoveryParams.isOverrideAimedDepartureTime());
         newSubscription.getStopMonitoringRefValues().add(stopMonitoringValue);
         newSubscription.getLineRefValues().add(lineRefValue);
         newSubscription.setActive(true);

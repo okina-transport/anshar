@@ -256,6 +256,10 @@ public class SubscriptionInitializer implements CamelContextAware {
             valueAdapters.add(new UpdateDestinationNameProcessor(subscriptionSetup.getDatasetId()));
         }
 
+        if (isAimedDepartureFromTheoreticalEnabled(subscriptionSetup)) {
+            valueAdapters.add(new UpdateAimedDepartureTimeFromTheoreticalProcessor(subscriptionSetup.getDatasetId()));
+        }
+
         subscriptionSetup.setMappingAdapters(valueAdapters);
 
         if (subscriptionSetup.getSubscriptionMode() == SubscriptionSetup.SubscriptionMode.FETCHED_DELIVERY ||
@@ -268,6 +272,16 @@ public class SubscriptionInitializer implements CamelContextAware {
             subscriptionSetup.getUrlMap().putIfAbsent(RequestType.GET_VEHICLE_MONITORING, url);
             subscriptionSetup.getUrlMap().putIfAbsent(RequestType.GET_SITUATION_EXCHANGE, url);
         }
+    }
+
+    private boolean isAimedDepartureFromTheoreticalEnabled(SubscriptionSetup subscriptionSetup) {
+        if (!subscriptionSetup.isOverrideAimedDepartureTime()) {
+            return false;
+        }
+        SiriDataType type = subscriptionSetup.getSubscriptionType();
+        return SiriDataType.STOP_MONITORING.equals(type)
+                || SiriDataType.VEHICLE_MONITORING.equals(type)
+                || SiriDataType.ESTIMATED_TIMETABLE.equals(type);
     }
 
     private boolean isWaitingInit() {

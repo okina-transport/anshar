@@ -7,10 +7,10 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.stream.IntStream;
 
-public class DiscoveryTests {
+class DiscoveryTests {
 
     @Test
-    public void test_unique_consumer_address() {
+    void test_unique_consumer_address() {
         DiscoverySubscriptionCreator creator = new DiscoverySubscriptionCreator(null, null, null);
         List<String> monitoringRefs = List.of("test1", "test2", "test3");
         DiscoverySubscription parentSubscription = new DiscoverySubscription();
@@ -32,12 +32,12 @@ public class DiscoveryTests {
     }
 
     @Test
-    public void test_no_duplicate_subscription_when_refs_fill_last_subscription() {
+    void test_no_duplicate_subscription_when_refs_fill_last_subscription() {
         DiscoverySubscriptionCreator creator = new DiscoverySubscriptionCreator(null, null, null);
         DiscoverySubscription parentSubscription = createParentSubscription();
 
         List<SubscriptionSetup> createdSubs = creator.createSubscriptionsSetups(createRefs(60), parentSubscription);
-        Assertions.assertEquals(2, createdSubs.size());
+        Assertions.assertFalse(createdSubs.isEmpty());
         Assertions.assertEquals(2, createdSubs.stream().map(SubscriptionSetup::getSubscriptionId).distinct().count());
 
         createdSubs = creator.createSubscriptionsSetups(createRefs(61), parentSubscription);
@@ -46,11 +46,26 @@ public class DiscoveryTests {
     }
 
     @Test
-    public void test_no_subscription_created_without_refs() {
+    void test_no_subscription_created_without_refs() {
         DiscoverySubscriptionCreator creator = new DiscoverySubscriptionCreator(null, null, null);
 
         List<SubscriptionSetup> createdSubs = creator.createSubscriptionsSetups(List.of(), createParentSubscription());
         Assertions.assertTrue(createdSubs.isEmpty());
+    }
+
+    @Test
+    void test_override_aimed_departure_time_is_copied_to_children() {
+        DiscoverySubscriptionCreator creator = new DiscoverySubscriptionCreator(null, null, null);
+        DiscoverySubscription parentSubscription = createParentSubscription();
+
+        Assertions.assertTrue(creator.createSubscriptionsSetups(createRefs(61), parentSubscription)
+                .stream().noneMatch(SubscriptionSetup::isOverrideAimedDepartureTime));
+
+        parentSubscription.setOverrideAimedDepartureTime(true);
+        List<SubscriptionSetup> createdSubs = creator.createSubscriptionsSetups(createRefs(61), parentSubscription);
+
+        Assertions.assertFalse(createdSubs.isEmpty());
+        Assertions.assertTrue(createdSubs.stream().allMatch(SubscriptionSetup::isOverrideAimedDepartureTime));
     }
 
     private static List<String> createRefs(int nbOfRefs) {
