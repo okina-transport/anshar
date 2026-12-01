@@ -239,9 +239,11 @@ class DiscoveryCacheRedisTest {
     }
 
     @Test
-    void unknownOrNullDatasetReturnsNull() {
+    void unknownDatasetReturnsNullAndNullDatasetReturnsEmpty() {
         assertNull(discoveryCache.getDiscoveryStopsForDataset("UNKNOWN"));
-        assertNull(discoveryCache.getDiscoveryLinesForDataset(null));
+        assertNull(discoveryCache.getDiscoveryLinesForDataset("UNKNOWN"));
+        assertTrue(discoveryCache.getDiscoveryStopsForDataset(null).isEmpty());
+        assertTrue(discoveryCache.getDiscoveryLinesForDataset(null).isEmpty());
         assertTrue(discoveryCache.getDiscoveryLines().isEmpty());
     }
 
