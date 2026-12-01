@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 
+import java.util.List;
 import java.util.Map;
 
 import static no.rutebanken.anshar.routes.validation.validators.Constants.ENDPOINT_HEADER_NAME;
@@ -183,6 +184,39 @@ class OutboundErrorHandlerTest extends SpringBootBaseTest implements CamelContex
         // clearing all errors
         outboundErrorHandler.clearOutboundErrors();
         Assertions.assertTrue(errorMap.isEmpty());
+    }
+
+    @Test
+    void test_whitelisted_urls_are_never_banished() throws Exception {
+        outboundErrorHandler.clearOutboundErrors();
+        String whitelistedUrl = "https://client1.lumiplay.link/siri/push";
+        String whitelistedExactHostUrl = "http://demo-mountainlive.lumiplan.com:8080/push?x=1";
+
+        for (String url : List.of(whitelistedUrl, whitelistedExactHostUrl)) {
+            Exchange exchange = new DefaultExchange(camelContext);
+            exchange.getIn().setHeader(ENDPOINT_HEADER_NAME, url);
+            for (int i = 1; i <= 20; i++) {
+                outboundErrorHandler.recordError(exchange);
+            }
+            Assertions.assertTrue(outboundErrorHandler.isUrlAllowed(url));
+        }
+        // errors are not even counted for whitelisted urls
+        Assertions.assertTrue(outboundErrorHandler.getOutboundErrorCount().isEmpty());
+    }
+
+    @Test
+    void test_whitelist_matches_host_or_subdomain_only() throws Exception {
+        Assertions.assertTrue(outboundErrorHandler.isUrlAllowed("https://lumiplay.link/push"));
+        Assertions.assertTrue(outboundErrorHandler.isUrlAllowed("https://A.B.LUMIPLAY.LINK/push"));
+
+        outboundErrorHandler.clearOutboundErrors();
+        String lookAlikeUrl = "https://fakelumiplay.link/push";
+        Exchange exchange = new DefaultExchange(camelContext);
+        exchange.getIn().setHeader(ENDPOINT_HEADER_NAME, lookAlikeUrl);
+        for (int i = 1; i <= 3; i++) {
+            outboundErrorHandler.recordError(exchange);
+        }
+        Assertions.assertFalse(outboundErrorHandler.isUrlAllowed(lookAlikeUrl));
     }
 
 

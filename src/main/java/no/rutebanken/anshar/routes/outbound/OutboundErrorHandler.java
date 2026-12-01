@@ -22,6 +22,7 @@ import java.io.Serializable;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -45,17 +46,29 @@ public class OutboundErrorHandler {
     private final ServerSubscriptionManager subscriptionManager;
     private final IScheduledExecutorService sharedScheduler;
     private final ISet<String> bannedUrls;
+    /**
+     * Hosts that can never be banished : a host matches an entry if it is equal to it or is one of its subdomains
+     * (e.g. "lumiplay.link" matches "lumiplay.link" and "xxx.lumiplay.link", but not "fakelumiplay.link").
+     */
+    private final List<String> whitelistedHosts;
 
     public OutboundErrorHandler(@Qualifier("getOutboundErrorCount") IMap<String, Integer> outboundErrorCount,
                                 @Value("${maximum.outbound.errors.allowed.by.url:2}") int maximumOutboundErrorsAllowed,
                                 @Autowired ServerSubscriptionManager subscriptionManager,
                                 @Qualifier("getSharedScheduler") IScheduledExecutorService sharedScheduler,
-                                @Qualifier("getBannedUrls") ISet<String> bannedUrls) {
+                                @Qualifier("getBannedUrls") ISet<String> bannedUrls,
+                                @Value("${outbound.errors.whitelisted.hosts:lumiplay.link,demo-mountainlive.lumiplan.com}") List<String> whitelistedHosts) {
         this.outboundErrorCount = outboundErrorCount;
         this.maximumOutboundErrorsAllowed = maximumOutboundErrorsAllowed;
         this.subscriptionManager = subscriptionManager;
         this.sharedScheduler = sharedScheduler;
         this.bannedUrls = bannedUrls;
+        this.whitelistedHosts = whitelistedHosts.stream()
+                .map(String::trim)
+                .filter(host -> !host.isEmpty())
+                .map(host -> host.toLowerCase(Locale.ROOT))
+                .toList();
+        log.info("Outbound urls whitelisted (never banished) : {}", this.whitelistedHosts);
     }
 
     /**
@@ -109,6 +122,10 @@ public class OutboundErrorHandler {
     public void recordError(Exchange exchange) throws Exception {
 
         String baseUrl = getBaseURLfromExchange(exchange);
+        if (isWhitelisted(baseUrl)) {
+            log.debug("Outbound error push ignored for whitelisted url : {}", baseUrl);
+            return;
+        }
         int errorCount = outboundErrorCount.getOrDefault(baseUrl, 0);
         errorCount++;
 
@@ -185,6 +202,31 @@ public class OutboundErrorHandler {
     }
 
     /**
+     * Tells if a url is whitelisted, i.e. its host is one of the whitelisted hosts or one of their subdomains.
+     * A whitelisted url is never banished.
+     *
+     * @param url url to check
+     * @return true if the url can never be banished
+     */
+    boolean isWhitelisted(String url) {
+        if (url == null || whitelistedHosts.isEmpty()) {
+            return false;
+        }
+        String host;
+        try {
+            host = new URI(url).getHost();
+        } catch (URISyntaxException e) {
+            return false;
+        }
+        if (host == null) {
+            return false;
+        }
+        String normalizedHost = host.toLowerCase(Locale.ROOT);
+        return whitelistedHosts.stream()
+                .anyMatch(whitelisted -> normalizedHost.equals(whitelisted) || normalizedHost.endsWith("." + whitelisted));
+    }
+
+    /**
      * Tells if a url is allowed or banished (error count > max)
      *
      * @param url url to check
@@ -194,6 +236,9 @@ public class OutboundErrorHandler {
     public boolean isUrlAllowed(String url) {
         try {
             String baseUrl = getBaseURL(url);
+            if (isWhitelisted(baseUrl)) {
+                return true;
+            }
             return outboundErrorCount.getOrDefault(baseUrl, 0) < maximumOutboundErrorsAllowed;
         } catch (URISyntaxException e) {
             log.warn("Unable to parse url [{}] while checking if it is banished", url, e);
@@ -218,7 +263,7 @@ public class OutboundErrorHandler {
      */
     public void banUrlsExceedingLimit() {
         outboundErrorCount.forEach((url, errorCount) -> {
-            if (errorCount >= maximumOutboundErrorsAllowed && !bannedUrls.contains(url)) {
+            if (errorCount >= maximumOutboundErrorsAllowed && !bannedUrls.contains(url) && !isWhitelisted(url)) {
                 banUrl(url);
             }
         });
