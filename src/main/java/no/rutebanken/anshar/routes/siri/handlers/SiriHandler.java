@@ -25,6 +25,7 @@ import no.rutebanken.anshar.metrics.PrometheusMetricsService;
 import no.rutebanken.anshar.routes.health.HealthManager;
 import no.rutebanken.anshar.routes.mapping.StopPlaceUpdaterService;
 import no.rutebanken.anshar.routes.outbound.ServerSubscriptionManager;
+import no.rutebanken.anshar.routes.outbound.SiriHelper;
 import no.rutebanken.anshar.routes.siri.handlers.inbound.*;
 import no.rutebanken.anshar.routes.siri.handlers.outbound.*;
 import no.rutebanken.anshar.routes.siri.helpers.SiriObjectFactory;
@@ -114,6 +115,9 @@ public class SiriHandler {
 
     @Autowired
     private SubscriptionConfig subscriptionConfig;
+
+    @Autowired
+    private SiriHelper siriHelper;
 
     @Autowired
     private SituationExchangeOutbound situationExchangeOutbound;
@@ -678,7 +682,7 @@ public class SiriHandler {
             if (parts.length < 2) {
                 return false;
             }
-            return stopPlaceUpdaterService.isKnownId(stopRef);
+            return stopPlaceUpdaterService.isKnownId(stopRef) || siriHelper.isKnownRealtimeStop(stopRef, datasetId);
         }
     }
 

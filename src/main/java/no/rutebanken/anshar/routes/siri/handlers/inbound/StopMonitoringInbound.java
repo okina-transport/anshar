@@ -1,6 +1,7 @@
 package no.rutebanken.anshar.routes.siri.handlers.inbound;
 
 import jakarta.xml.bind.JAXBException;
+import no.rutebanken.anshar.data.DiscoveryCache;
 import no.rutebanken.anshar.data.MonitoredStopVisits;
 import no.rutebanken.anshar.data.util.CustomSiriXml;
 import no.rutebanken.anshar.metrics.PrometheusMetricsService;
@@ -23,6 +24,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import uk.org.siri.siri21.MonitoredStopVisit;
 import uk.org.siri.siri21.MonitoredStopVisitCancellation;
+import uk.org.siri.siri21.MonitoringRefStructure;
 import uk.org.siri.siri21.Siri;
 import uk.org.siri.siri21.StopMonitoringDeliveryStructure;
 
@@ -50,6 +52,8 @@ public class StopMonitoringInbound {
     private PrometheusMetricsService metrics;
     @Autowired
     private KafkaConfig kafkaConfig;
+    @Autowired
+    private DiscoveryCache discoveryCache;
     @Value("${anshar.inbound.sm.imminent.departure.proximity.text.enabled:false}")
     private boolean imminentDepartureProximityTextEnabled;
 
@@ -75,6 +79,7 @@ public class StopMonitoringInbound {
                                 if (sm.getMonitoredStopVisits() != null) {
                                     updateStopMonitoringItemIdentifier(sm.getMonitoredStopVisits());
                                     applyImminentDepartureProximityText(sm.getMonitoredStopVisits());
+                                    addRealtimeStops(dataSetId, sm.getMonitoredStopVisits());
                                     addedOrUpdated.addAll(
                                             monitoredStopVisits.addAll(dataSetId, sm.getMonitoredStopVisits()));
                                 }
@@ -105,6 +110,7 @@ public class StopMonitoringInbound {
 
     public Collection<MonitoredStopVisit> ingestStopVisits(String datasetId, List<MonitoredStopVisit> incomingMonitoredStopVisits, Long inboundTime) {
         recordDeltaTimes(datasetId, incomingMonitoredStopVisits);
+        addRealtimeStops(datasetId, incomingMonitoredStopVisits);
         Collection<MonitoredStopVisit> result = monitoredStopVisits.addAll(datasetId, incomingMonitoredStopVisits);
         if (CollectionUtils.isNotEmpty(result)) {
             serverSubscriptionManager.pushUpdatesAsync(SiriDataType.STOP_MONITORING, new ArrayList<>(result), datasetId, inboundTime);
@@ -164,6 +170,16 @@ public class StopMonitoringInbound {
         // logger.debug("Active SM-elements: {}, current delivery: {}, {}", monitoredStopVisits.getSize(), addedOrUpdated.size(), subscriptionSetup);
 
         return !addedOrUpdated.isEmpty();
+    }
+
+    private void addRealtimeStops(String datasetId, List<MonitoredStopVisit> stopVisits) {
+        Set<String> stops = stopVisits.stream()
+                .map(MonitoredStopVisit::getMonitoringRef)
+                .filter(Objects::nonNull)
+                .map(MonitoringRefStructure::getValue)
+                .filter(StringUtils::isNotEmpty)
+                .collect(Collectors.toSet());
+        discoveryCache.addRealtimeStops(datasetId, stops);
     }
 
     private void applyImminentDepartureProximityText(List<MonitoredStopVisit> stopVisits) {

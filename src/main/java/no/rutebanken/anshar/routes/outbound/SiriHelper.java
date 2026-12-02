@@ -17,6 +17,7 @@ package no.rutebanken.anshar.routes.outbound;
 
 import no.rutebanken.anshar.config.IdProcessingParameters;
 import no.rutebanken.anshar.config.ObjectType;
+import no.rutebanken.anshar.data.DiscoveryCache;
 import no.rutebanken.anshar.data.EstimatedTimetables;
 import no.rutebanken.anshar.data.MonitoredStopVisits;
 import no.rutebanken.anshar.data.Situations;
@@ -31,6 +32,7 @@ import no.rutebanken.anshar.routes.siri.transformer.SiriValueTransformer;
 import no.rutebanken.anshar.routes.siri.transformer.impl.OutboundIdAdapter;
 import no.rutebanken.anshar.subscription.SubscriptionConfig;
 import no.rutebanken.anshar.util.IDUtils;
+import no.rutebanken.anshar.util.SiriUtils;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.entur.siri.validator.SiriValidator;
@@ -80,6 +82,9 @@ public class SiriHelper {
 
     @Autowired
     private SubscriptionConfig incomingSubscriptionConfig;
+
+    @Autowired
+    private DiscoveryCache discoveryCache;
 
 
     public SiriHelper(@Autowired SiriObjectFactory siriObjectFactory) {
@@ -284,12 +289,15 @@ public class SiriHelper {
         Collection<String> originalRequestedIds = Collections.singletonList(requestedId);
         if (OutboundIdMappingPolicy.DEFAULT.equals(outboundIdMappingPolicy)) {
             originalRequestedIds = stopPlaceUpdaterService.getReverseWithoutDatasetId(requestedId);
+            if (originalRequestedIds.isEmpty()) {
+                originalRequestedIds = Collections.singletonList(requestedId);
+            }
         } else if (OutboundIdMappingPolicy.ALT_ID.equals(outboundIdMappingPolicy)) {
             originalRequestedIds = outputExternalIdsService.getReverseAltIdStop(datasetId, requestedId);
         }
 
         for (String originalRequestedId : originalRequestedIds) {
-            Optional<String> guessedDataset = subscriptionConfig.findDatasetFromSearch(originalRequestedId, ObjectType.STOP);
+            Optional<String> guessedDataset = resolveStopDataset(originalRequestedId, outboundIdMappingPolicy, datasetId);
             if (guessedDataset.isEmpty()) {
                 stopPointRefValues.add(originalRequestedId);
                 continue;
@@ -321,6 +329,59 @@ public class SiriHelper {
         return filterMap;
     }
 
+    private Optional<String> resolveStopDataset(String stopId, OutboundIdMappingPolicy outboundIdMappingPolicy, String datasetId) {
+        if (OutboundIdMappingPolicy.DEFAULT.equals(outboundIdMappingPolicy) && stopId.contains(":")) {
+            String providerDataset = stopId.split(":")[0];
+            if (startsWithStopOutputPrefix(stopId, providerDataset)) {
+                return Optional.of(providerDataset);
+            }
+        }
+
+        if (StringUtils.isNotBlank(datasetId) && !datasetId.contains(",") && startsWithStopOutputPrefix(stopId, datasetId.trim())) {
+            return Optional.of(datasetId.trim());
+        }
+
+        return subscriptionConfig.findDatasetFromSearch(stopId, ObjectType.STOP);
+    }
+
+    private boolean startsWithStopOutputPrefix(String stopId, String datasetId) {
+        return subscriptionConfig.getIdParametersForDataset(datasetId, ObjectType.STOP)
+                .map(IdProcessingParameters::getOutputPrefixToAdd)
+                .filter(StringUtils::isNotEmpty)
+                .map(prefix -> stopId.startsWith(prefix) || stopId.startsWith(prefix.replace(":Quay:", ":StopPlace:")))
+                .orElse(false);
+    }
+
+    public boolean isKnownRealtimeStop(String stopId, String datasetId) {
+        Set<String> datasets = StringUtils.isNotBlank(datasetId)
+                ? SiriUtils.generateDatasetListFromHeader(datasetId).stream().map(String::trim).collect(Collectors.toSet())
+                : subscriptionConfig.getIdProcessingParameters().stream()
+                .filter(params -> ObjectType.STOP.equals(params.getObjectType()))
+                .map(IdProcessingParameters::getDatasetId)
+                .filter(dataset -> startsWithStopOutputPrefix(stopId, dataset))
+                .collect(Collectors.toSet());
+
+        for (String dataset : datasets) {
+            Optional<IdProcessingParameters> idProcessingParams = subscriptionConfig.getIdParametersForDataset(dataset, ObjectType.STOP);
+            if (idProcessingParams.isPresent() && !isInAcceptedStopFormat(stopId, idProcessingParams.get())) {
+                continue;
+            }
+            String storedId = CustomStringUtils.revertChouetteIdTransformation(IDUtils.revertMonitoringRef(stopId, idProcessingParams));
+            if (discoveryCache.isRealtimeStop(dataset, storedId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isInAcceptedStopFormat(String stopId, IdProcessingParameters idProcessingParams) {
+        String prefix = idProcessingParams.getOutputPrefixToAdd();
+        String suffix = idProcessingParams.getOutputSuffixToAdd();
+        boolean prefixOk = StringUtils.isEmpty(prefix) || stopId.startsWith(prefix) || stopId.startsWith(prefix.replace(":Quay:", ":StopPlace:"));
+        boolean suffixOk = StringUtils.isEmpty(suffix) || !stopId.endsWith(suffix);
+        return prefixOk && suffixOk;
+    }
+
 
     public Map<ObjectType, Optional<IdProcessingParameters>> getIdProcessingParamsFromSubscription(StopMonitoringSubscriptionStructure stopMonitoringSubscription, OutboundIdMappingPolicy outboundIdMappingPolicy, String datasetId) {
 
@@ -345,6 +406,9 @@ public class SiriHelper {
             Collection<String> providerIds = stopPlaceUpdaterService.getReverseWithoutDatasetId(requestedId);
             for (String providerId : providerIds) {
                 datasets.add(providerId.split(":")[0]);
+            }
+            if (providerIds.isEmpty()) {
+                resolveStopDataset(requestedId, outboundIdMappingPolicy, null).ifPresent(datasets::add);
             }
         } else {
             // id with format : PROV1:Quay:xxx. We wan recover the datasetId

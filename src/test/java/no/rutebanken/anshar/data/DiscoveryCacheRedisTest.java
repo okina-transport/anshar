@@ -247,6 +247,23 @@ class DiscoveryCacheRedisTest {
         assertTrue(discoveryCache.getDiscoveryLines().isEmpty());
     }
 
+    @Test
+    void realtimeStopsAreKnownFromBufferThenRedisUntilExpiration() {
+        discoveryCache.addRealtimeStops("DS1", Set.of("RT1"));
+
+        assertTrue(discoveryCache.isRealtimeStop("DS1", "RT1"), "stop not yet flushed must be found in the local buffer");
+        assertFalse(discoveryCache.isRealtimeStop("DS1", "RT2"));
+        assertFalse(discoveryCache.isRealtimeStop("DS2", "RT1"), "stops are kept per dataset");
+
+        discoveryCache.flushToRedis();
+        DiscoveryCache otherInstance = new DiscoveryCache(redisTemplate, TTL, clock);
+        assertTrue(otherInstance.isRealtimeStop("DS1", "RT1"), "flushed stop must be visible from another instance");
+        assertNull(discoveryCache.getDiscoveryStopsForDataset("DS1"), "real-time stops must not be mixed with discovery stops");
+
+        clock.advance(TTL.plusDays(1));
+        assertFalse(otherInstance.isRealtimeStop("DS1", "RT1"), "expired stop must be ignored");
+    }
+
 
     /**
      * Clock whose time can be moved forward by the test.

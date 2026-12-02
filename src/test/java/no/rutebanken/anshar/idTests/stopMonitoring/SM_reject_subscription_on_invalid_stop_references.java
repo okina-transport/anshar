@@ -1,19 +1,26 @@
 package no.rutebanken.anshar.idTests.stopMonitoring;
 
 import jakarta.xml.bind.UnmarshalException;
+import no.rutebanken.anshar.config.IdProcessingParameters;
 import no.rutebanken.anshar.config.IncomingSiriParameters;
+import no.rutebanken.anshar.config.ObjectType;
+import no.rutebanken.anshar.data.DiscoveryCache;
 import no.rutebanken.anshar.integration.SpringBootBaseTest;
 import no.rutebanken.anshar.routes.mapping.StopPlaceUpdaterService;
+import no.rutebanken.anshar.routes.outbound.OutboundSubscriptionSetup;
 import no.rutebanken.anshar.routes.outbound.ServerSubscriptionManager;
 import no.rutebanken.anshar.routes.siri.handlers.OutboundIdMappingPolicy;
 import no.rutebanken.anshar.routes.siri.handlers.SiriHandler;
 import no.rutebanken.anshar.routes.siri.transformer.ApplicationContextHolder;
+import no.rutebanken.anshar.subscription.SubscriptionConfig;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import uk.org.siri.siri21.MonitoringRefStructure;
 import uk.org.siri.siri21.ResponseStatus;
 import uk.org.siri.siri21.Siri;
 import uk.org.siri.siri21.SubscriptionResponseStructure;
@@ -35,16 +42,72 @@ class SM_reject_subscription_on_invalid_stop_references extends SpringBootBaseTe
     private static final String UNKNOWN_DATASET_STOP = "NAOLIBORG:Quay:NLBR2";
     private static final String REQUEST_MESSAGE_ID = "TU-MSG-1507";
 
+    private static final String RT_DATASET = "DAT_RT_ONLY";
+    private static final String RT_STOP_STORED_ID = "RT1";
+    private static final String RT_STOP = RT_DATASET + ":Quay:" + RT_STOP_STORED_ID;
+
     @Autowired
     private SiriHandler handler;
 
     @Autowired
     private ServerSubscriptionManager serverSubscriptionManager;
 
+    @Autowired
+    private SubscriptionConfig subscriptionConfig;
+
+    @Autowired
+    private DiscoveryCache discoveryCache;
+
     @BeforeEach
     void init() {
         serverSubscriptionManager.clearAllOutboundSubscriptions();
         initStopPlaceMapper();
+        initRealtimeOnlyDataset();
+    }
+
+    @AfterEach
+    void removeRealtimeOnlyDataset() {
+        subscriptionConfig.getIdProcessingParameters().removeIf(params -> RT_DATASET.equals(params.getDatasetId()));
+        discoveryCache.clearRealtimeStops();
+    }
+
+    @Test
+    void stop_unknown_by_mapping_but_received_in_realtime_data_creates_subscription() throws UnmarshalException {
+        Assertions.assertFalse(ApplicationContextHolder.getContext().getBean(StopPlaceUpdaterService.class).isKnownId(RT_STOP),
+                "Precondition: stop must be unknown by the stop mapping");
+
+        Siri response = handler.handleIncomingSiri(createParameters(List.of(RT_STOP), RT_DATASET));
+
+        Assertions.assertTrue(assertSubscriptionResponse(response, 1).getFirst().isStatus());
+        Assertions.assertEquals(1, serverSubscriptionManager.getSubscriptions().size());
+        OutboundSubscriptionSetup subscription = (OutboundSubscriptionSetup) serverSubscriptionManager.getSubscriptions().iterator().next();
+        Assertions.assertEquals(Set.of(RT_STOP_STORED_ID), subscription.getFilterMap().get(MonitoringRefStructure.class),
+                "Notifications must be filtered on the stored stop id");
+    }
+
+    @Test
+    void stop_received_in_realtime_data_creates_subscription_without_dataset() throws UnmarshalException {
+        Siri response = handler.handleIncomingSiri(createParameters(List.of(RT_STOP), null));
+
+        Assertions.assertTrue(assertSubscriptionResponse(response, 1).getFirst().isStatus());
+        OutboundSubscriptionSetup subscription = (OutboundSubscriptionSetup) serverSubscriptionManager.getSubscriptions().iterator().next();
+        Assertions.assertEquals(Set.of(RT_STOP_STORED_ID), subscription.getFilterMap().get(MonitoringRefStructure.class));
+    }
+
+    @Test
+    void stop_received_in_realtime_data_with_output_suffix_is_rejected() throws UnmarshalException {
+        Siri response = handler.handleIncomingSiri(createParameters(List.of(RT_STOP + ":LOC"), RT_DATASET));
+
+        Assertions.assertTrue(serverSubscriptionManager.getSubscriptions().isEmpty(), "No subscription must be created");
+        assertInvalidDataReferencesResponse(response);
+    }
+
+    @Test
+    void stop_unknown_by_mapping_and_not_received_in_realtime_data_is_rejected() throws UnmarshalException {
+        Siri response = handler.handleIncomingSiri(createParameters(List.of(RT_DATASET + ":Quay:NOT_RECEIVED"), RT_DATASET));
+
+        Assertions.assertTrue(serverSubscriptionManager.getSubscriptions().isEmpty(), "No subscription must be created");
+        assertInvalidDataReferencesResponse(response);
     }
 
     @Test
@@ -160,6 +223,10 @@ class SM_reject_subscription_on_invalid_stop_references extends SpringBootBaseTe
     }
 
     private IncomingSiriParameters createParameters(List<String> stopRefs) {
+        return createParameters(stopRefs, null);
+    }
+
+    private IncomingSiriParameters createParameters(List<String> stopRefs, String datasetId) {
         StringBuilder smRequests = new StringBuilder();
         int i = 1;
         for (String stopRef : stopRefs) {
@@ -199,7 +266,20 @@ class SM_reject_subscription_on_invalid_stop_references extends SpringBootBaseTe
         incomingSiriParameters.setClientTrackingName("clientTrackingName");
         incomingSiriParameters.setSoapTransformation(false);
         incomingSiriParameters.setUseOriginalId(false);
+        incomingSiriParameters.setDatasetId(datasetId);
         return incomingSiriParameters;
+    }
+
+    private void initRealtimeOnlyDataset() {
+        removeRealtimeOnlyDataset();
+        IdProcessingParameters stopParams = new IdProcessingParameters();
+        stopParams.setDatasetId(RT_DATASET);
+        stopParams.setObjectType(ObjectType.STOP);
+        stopParams.setOutputPrefixToAdd(RT_DATASET + ":Quay:");
+        stopParams.setOutputSuffixToAdd(":LOC");
+        subscriptionConfig.getIdProcessingParameters().add(stopParams);
+
+        discoveryCache.addRealtimeStops(RT_DATASET, Set.of(RT_STOP_STORED_ID));
     }
 
     private void initStopPlaceMapper() {
