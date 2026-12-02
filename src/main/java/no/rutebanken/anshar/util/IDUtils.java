@@ -3,6 +3,7 @@ package no.rutebanken.anshar.util;
 import org.apache.commons.lang3.StringUtils;
 import no.rutebanken.anshar.config.IdProcessingParameters;
 import no.rutebanken.anshar.config.ObjectType;
+import org.apache.commons.lang3.Strings;
 
 import java.util.HashSet;
 import java.util.Optional;
@@ -41,11 +42,11 @@ public class IDUtils {
 
 
         String outputPrefixToAdd = idParams.getOutputPrefixToAdd();
-        if (ObjectType.STOP.equals(idParams.getObjectType()) && idParams.getOutputPrefixToAdd().contains(":Quay:") && originalMonitoringRef.contains(":StopPlace:")) {
+        if (ObjectType.STOP.equals(idParams.getObjectType()) && Strings.CS.contains(outputPrefixToAdd, ":Quay:") && originalMonitoringRef.contains(":StopPlace:")) {
             outputPrefixToAdd = outputPrefixToAdd.replace(":Quay:", ":StopPlace:");
         }
 
-        if (StringUtils.isNotEmpty(outputPrefixToAdd) && originalMonitoringRef.startsWith(outputPrefixToAdd)) {
+            if (StringUtils.isNotEmpty(outputPrefixToAdd) && originalMonitoringRef.startsWith(outputPrefixToAdd)) {
             originalMonitoringRef = originalMonitoringRef.substring(outputPrefixToAdd.length());
         }
 
