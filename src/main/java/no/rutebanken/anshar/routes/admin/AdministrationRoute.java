@@ -30,6 +30,7 @@ import no.rutebanken.anshar.logging.UserActionLoggingService;
 import no.rutebanken.anshar.routes.RestRouteBuilder;
 import no.rutebanken.anshar.routes.health.HealthManager;
 import no.rutebanken.anshar.routes.kafka.KafkaRouteBuilder;
+import no.rutebanken.anshar.routes.mapping.StopPlaceUpdaterService;
 import no.rutebanken.anshar.routes.outbound.OutboundErrorHandler;
 import no.rutebanken.anshar.routes.outbound.OutboundSubscriptionSetup;
 import no.rutebanken.anshar.routes.outbound.ServerSubscriptionManager;
@@ -78,6 +79,8 @@ public class AdministrationRoute extends RestRouteBuilder {
     public static final String ISHTAR_GET_SUBSCRIPTION_REQUEST_ROUTE = "direct:ishtar.get.subscription.request";
     public static final String ISHTAR_CLEAR_CACHE_BY_DATASET_ID = "direct:ishtar.clear.cache.by.datasetId";
     public static final String GET_CONSISTENCY_REPORT_BY_DATASET_ID = "direct:get.consistency.report.by.datasetId";
+    private static final String GET_QUAY_MAPPINGS_ROUTE = "direct:get.quay.mappings";
+    private static final String GET_STOP_PLACE_MAPPINGS_ROUTE = "direct:get.stop.place.mappings";
     public static final String TERMINATE_SUBSCRIPTION_ROUTE = "direct:terminate.subscription";
     public static final String REMOVE_HEADERS_ROUTE = "direct:removeHeaders";
     private static final String STATS_ROUTE = "direct:stats";
@@ -114,12 +117,13 @@ public class AdministrationRoute extends RestRouteBuilder {
     private final ConsistencyForAllDatasetsProcessor cfadp;
     private final OutboundErrorHandler outboundErrorHandler;
     private final UserActionLoggingService userActionLoggingService;
+    private final StopPlaceUpdaterService stopPlaceUpdaterService;
     private final boolean situationsDebugEndpoint;
     private final int maximumOutboundErrorsAllowed;
     private final boolean autoLockVerificationEnabled;
 
     public AdministrationRoute(@Value("${maximum.outbound.errors.allowed.by.url:2}") int maximumOutboundErrorsAllowed, ExtendedHazelcastService extendedHazelcastService, SubscriptionManager subscriptionManager, ServerSubscriptionManager serverSubscriptionManager, HealthManager healthManager, AdminRouteHelper helper, AnsharConfiguration configuration, SiriXmlValidator siriXmlValidator, ConsistencyService consistencyService, ConsistencyForAllDatasetsProcessor cfadp, @Value("${anshar.route.singleton.policy.automatic.verification:false}") boolean autoLockVerificationEnabled, @Value("${anshar.situations.debug.endpoint.enabled:false}")
-    boolean situationsDebugEndpoint, OutboundErrorHandler outboundErrorHandler, UserActionLoggingService userActionLoggingService) {
+    boolean situationsDebugEndpoint, OutboundErrorHandler outboundErrorHandler, UserActionLoggingService userActionLoggingService, StopPlaceUpdaterService stopPlaceUpdaterService) {
         this.maximumOutboundErrorsAllowed = maximumOutboundErrorsAllowed;
         this.extendedHazelcastService = extendedHazelcastService;
         this.subscriptionManager = subscriptionManager;
@@ -134,6 +138,7 @@ public class AdministrationRoute extends RestRouteBuilder {
         this.situationsDebugEndpoint = situationsDebugEndpoint;
         this.outboundErrorHandler = outboundErrorHandler;
         this.userActionLoggingService = userActionLoggingService;
+        this.stopPlaceUpdaterService = stopPlaceUpdaterService;
     }
 
     @Override
@@ -176,6 +181,8 @@ public class AdministrationRoute extends RestRouteBuilder {
                 .post("/unbanurl").produces(APPLICATION_JSON).to("direct:unbanurl")
                 .delete("/dataset/{datasetId}").to(ISHTAR_CLEAR_CACHE_BY_DATASET_ID)
                 .get("/consistency-reports/{datasetId}").produces(APPLICATION_JSON).to(GET_CONSISTENCY_REPORT_BY_DATASET_ID)
+                .get("/stop-mappings/quays").produces(APPLICATION_JSON).to(GET_QUAY_MAPPINGS_ROUTE)
+                .get("/stop-mappings/stop-places").produces(APPLICATION_JSON).to(GET_STOP_PLACE_MAPPINGS_ROUTE)
         ;
 
         if (autoLockVerificationEnabled) {
@@ -289,6 +296,18 @@ public class AdministrationRoute extends RestRouteBuilder {
                 .wireTap(KafkaRouteBuilder.SEND_TH_TR_CONSISTENCY_REPORT_TO_KAFKA) // send to KAFKA async
                 .marshal()
                 .json();
+
+        from(GET_QUAY_MAPPINGS_ROUTE)
+                .process(e -> e.getIn().setBody(stopPlaceUpdaterService.getQuayMappings()))
+                .marshal().json()
+                .setHeader(Exchange.CONTENT_TYPE, constant(MediaType.APPLICATION_JSON))
+                .routeId("admin.stop.mappings.quays");
+
+        from(GET_STOP_PLACE_MAPPINGS_ROUTE)
+                .process(e -> e.getIn().setBody(stopPlaceUpdaterService.getStopPlaceMappings()))
+                .marshal().json()
+                .setHeader(Exchange.CONTENT_TYPE, constant(MediaType.APPLICATION_JSON))
+                .routeId("admin.stop.mappings.stop.places");
 
         if (configuration.isAutomaticConsistencyReportsEnabled()) {
             from("quartz://anshar/automatic_consistency_reports?trigger.timeZone=Europe/Paris&cron=" + configuration.getAutomaticConsistencyReportsCron())

@@ -302,6 +302,29 @@ public class StopPlaceUpdaterService {
                         null;
     }
 
+    public List<StopMappingDto> getQuayMappings() {
+        return getMappings(":Quay:");
+    }
+
+    public List<StopMappingDto> getStopPlaceMappings() {
+        return getMappings(":StopPlace:");
+    }
+
+    private List<StopMappingDto> getMappings(String netexIdType) {
+        if (stopPlaceMappings.isEmpty()) {
+            synchronized (LOCK) {
+                if (stopPlaceMappings.isEmpty()) {
+                    updateIdMapping();
+                }
+            }
+        }
+        return stopPlaceMappings.entrySet().stream()
+                .filter(entry -> entry.getValue().getLeft() != null && entry.getValue().getLeft().contains(netexIdType))
+                .map(entry -> new StopMappingDto(entry.getValue().getLeft(), entry.getKey(), entry.getValue().getRight()))
+                .sorted(Comparator.comparing(StopMappingDto::getOriginalId))
+                .toList();
+    }
+
     public boolean exists(String stopMobiitiId) {
         return reverseStopPlaceMappings.containsKey(stopMobiitiId);
     }

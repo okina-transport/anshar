@@ -25,6 +25,8 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 /**
  * Discovery cache (stops / lines per dataset), persisted in Redis.
+ * Also keeps the stops received in the real-time SM data (stored ids), used to accept subscriptions on stops unknown
+ * by the stop mapping.
  * <p>
  * addXxx methods only feed a local in-memory buffer (cheap, called very often).
  * The buffer is periodically flushed to Redis (one Redis sorted set per dataset). The score of each stop / line
@@ -46,6 +48,7 @@ public class DiscoveryCache {
 
     private final BufferedRedisSetStore stops;
     private final BufferedRedisSetStore lines;
+    private final BufferedRedisSetStore realtimeStops;
 
     @Autowired
     public DiscoveryCache(@Qualifier("discoveryRedisTemplate") StringRedisTemplate redisTemplate,
@@ -59,6 +62,7 @@ public class DiscoveryCache {
     DiscoveryCache(StringRedisTemplate redisTemplate, Duration ttl, Clock clock) {
         this.stops = new BufferedRedisSetStore("stops", redisTemplate, ttl, clock);
         this.lines = new BufferedRedisSetStore("lines", redisTemplate, ttl, clock);
+        this.realtimeStops = new BufferedRedisSetStore("realtime-stops", redisTemplate, ttl, clock);
     }
 
     public void addStop(String datasetId, String stop) {
@@ -77,12 +81,24 @@ public class DiscoveryCache {
         this.lines.add(datasetId, lines);
     }
 
+    public void addRealtimeStops(String datasetId, Collection<String> stops) {
+        realtimeStops.add(datasetId, stops);
+    }
+
+    public boolean isRealtimeStop(String datasetId, String stop) {
+        return realtimeStops.contains(datasetId, stop);
+    }
+
     public void clearDiscoveryStops() {
         stops.clear();
     }
 
     public void clearDiscoveryLines() {
         lines.clear();
+    }
+
+    public void clearRealtimeStops() {
+        realtimeStops.clear();
     }
 
     public Map<String, Set<String>> getDiscoveryStops() {
@@ -109,6 +125,7 @@ public class DiscoveryCache {
     public void flushToRedis() {
         stops.flush();
         lines.flush();
+        realtimeStops.flush();
     }
 
     @PreDestroy
@@ -276,6 +293,23 @@ public class DiscoveryCache {
             }
             buffer.forEach((datasetId, values) -> result.computeIfAbsent(datasetId, k -> new HashSet<>()).addAll(values));
             return result;
+        }
+
+        boolean contains(String datasetId, String value) {
+            if (datasetId == null || value == null) {
+                return false;
+            }
+            Set<String> local = buffer.get(datasetId);
+            if (local != null && local.contains(value)) {
+                return true;
+            }
+            try {
+                Double score = redisTemplate.opsForZSet().score(datasetKey(datasetId), value);
+                return score != null && score >= expirationThreshold(clock.millis());
+            } catch (Exception e) {
+                log.error("Unable to read discovery {} from redis for dataset {}, only local data is checked", type, datasetId, e);
+                return false;
+            }
         }
 
         Set<String> get(String datasetId) {

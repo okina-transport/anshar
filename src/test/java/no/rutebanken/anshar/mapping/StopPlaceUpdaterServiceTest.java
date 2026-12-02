@@ -2,6 +2,7 @@ package no.rutebanken.anshar.mapping;
 
 
 import no.rutebanken.anshar.config.AnsharConfiguration;
+import no.rutebanken.anshar.routes.mapping.StopMappingDto;
 import no.rutebanken.anshar.routes.mapping.StopPlaceRegisterMappingFetcher;
 import no.rutebanken.anshar.routes.mapping.StopPlaceUpdaterService;
 import org.apache.commons.lang3.tuple.Pair;
@@ -11,6 +12,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -55,6 +57,27 @@ public class StopPlaceUpdaterServiceTest {
         assertEquals(Set.of("TEST:azerty", "TEST:azerty2", "TEST:azerty3"), output.get("MOBIITI:1"));
         assertEquals(Set.of("TEST:uiop"), output.get("MOBIITI:2"));
         assertEquals(Set.of("TEST:qsdf"), output.get("MOBIITI:3"));
+    }
+
+    @Test
+    public void test_getQuayAndStopPlaceMappings_splitByNetexIdType() {
+
+        when(stopPlaceRegisterMappingFetcher.fetchStopPlaceMapping(any())).thenReturn(
+                Map.of(
+                        "TEST:Quay:B", Pair.of("MOBIITI:Quay:2", "Quay B"),
+                        "TEST:Quay:A", Pair.of("MOBIITI:Quay:1", "Quay A"),
+                        "TEST:StopPlace:A", Pair.of("MOBIITI:StopPlace:1", "Stop A")
+                )
+        );
+
+        tested.updateIdMapping();
+
+        assertEquals(List.of(
+                        new StopMappingDto("MOBIITI:Quay:1", "TEST:Quay:A", "Quay A"),
+                        new StopMappingDto("MOBIITI:Quay:2", "TEST:Quay:B", "Quay B")),
+                tested.getQuayMappings());
+        assertEquals(List.of(new StopMappingDto("MOBIITI:StopPlace:1", "TEST:StopPlace:A", "Stop A")),
+                tested.getStopPlaceMappings());
     }
 
 }
