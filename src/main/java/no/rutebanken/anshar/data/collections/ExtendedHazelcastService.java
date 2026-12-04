@@ -21,6 +21,7 @@ import com.hazelcast.cluster.Cluster;
 import com.hazelcast.cluster.Member;
 import com.hazelcast.collection.ISet;
 import com.hazelcast.config.CacheDeserializedValues;
+import com.hazelcast.config.IndexType;
 import com.hazelcast.config.MapConfig;
 import com.hazelcast.config.SerializerConfig;
 import com.hazelcast.core.DistributedObject;
@@ -61,6 +62,7 @@ public class ExtendedHazelcastService extends HazelCastService {
 
     private static final Logger logger = LoggerFactory.getLogger(ExtendedHazelcastService.class);
 
+    static final String SM_IMMINENT_DEPARTURE_WATCH_MAP = "anshar.sm.imminent.departure.watch";
 
     public ExtendedHazelcastService(@Value("${entur.hazelcast.backup.count.sync:2}") int backupCountSync, @Value("${anshar.hazelcast.members:}") List<String> members) throws UnknownHostException {
         super(null);
@@ -225,6 +227,19 @@ public class ExtendedHazelcastService extends HazelCastService {
     @Bean
     public IMap<SiriObjectStorageKey, FacilityConditionStructure> getFacilityMonitoring() {
         return hazelcast.getMap("anshar.fm");
+    }
+
+    /**
+     * Stop visits waiting for "Départ proche" ArrivalProximityText: key of the stop visit -> epoch millis
+     * at which the text must be set (expected time at stop minus the imminent departure threshold).
+     */
+    @Bean
+    public IMap<SiriObjectStorageKey, Long> getSmImminentDepartureWatchMap() {
+        IMap<SiriObjectStorageKey, Long> map = hazelcast.getMap(SM_IMMINENT_DEPARTURE_WATCH_MAP);
+        // Sorted index on the value (trigger epoch millis) : the "trigger time <= now" query of the imminent
+        // departure job only reads due entries instead of scanning the whole map. Idempotent across members.
+        map.addIndex(IndexType.SORTED, "this");
+        return map;
     }
 
     @Bean
