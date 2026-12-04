@@ -127,6 +127,8 @@ public class AnsharConfiguration {
     private boolean automaticConsistencyReportsEnabled;
     @Value("${anshar.automaticConsistencyReports.cron:0+0+9,17+*+*+?}")
     private String automaticConsistencyReportsCron;
+    @Value("${anshar.inbound.sm.imminent.departure.proximity.text.enabled:false}")
+    private boolean imminentDepartureProximityTextEnabled;
     private boolean isInitialized = false;
     private boolean isVJCacheLoaded = false;
 

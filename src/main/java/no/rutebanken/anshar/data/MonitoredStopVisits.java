@@ -18,6 +18,7 @@ package no.rutebanken.anshar.data;
 import com.hazelcast.collection.ISet;
 import com.hazelcast.map.IMap;
 import com.hazelcast.query.Predicate;
+import com.hazelcast.query.Predicates;
 import com.hazelcast.replicatedmap.ReplicatedMap;
 import no.rutebanken.anshar.config.AnsharConfiguration;
 import no.rutebanken.anshar.config.IdProcessingParameters;
@@ -67,6 +68,9 @@ public class MonitoredStopVisits extends SiriRepository<MonitoredStopVisit> {
     private final IMap<SiriObjectStorageKey, String> idForPatternChanges;
     private final IMap<String, Set<SiriObjectStorageKey>> changesMap;
     private final IMap<String, Instant> lastUpdateRequested;
+    private final IMap<SiriObjectStorageKey, Long> imminentDepartureWatch;
+    private static final long IMMINENT_DEPARTURE_LOCK_WAIT_MILLIS = 100;
+    private static final long IMMINENT_DEPARTURE_LOCK_LEASE_MILLIS = 10_000;
     private final AnsharConfiguration configuration;
     private final SiriObjectFactory siriObjectFactory;
     private final SubscriptionConfig subscriptionConfig;
@@ -75,7 +79,7 @@ public class MonitoredStopVisits extends SiriRepository<MonitoredStopVisit> {
     private List<String> replaceColonsInLineDatasets;
     private final SiriEntityTranslator<MonitoredStopVisit> siriEntityTranslator;
 
-    protected MonitoredStopVisits(SubscriptionConfig subscriptionConfig, ExtendedHazelcastService hazelcastService, @Qualifier("getSmChecksumMap") ReplicatedMap<SiriObjectStorageKey, String> checksumCache, @Qualifier("getIdForPatternChangesMap") IMap<SiriObjectStorageKey, String> idForPatternChanges, @Qualifier("getMonitoredStopVisitChangesMap") IMap<String, Set<SiriObjectStorageKey>> changesMap, @Qualifier("getLastSmUpdateRequest") IMap<String, Instant> lastUpdateRequested, AnsharConfiguration configuration, SiriObjectFactory siriObjectFactory, VehicleJourneyService vehicleJourneyService, SiriEntityTranslator<MonitoredStopVisit> siriEntityTranslator) {
+    protected MonitoredStopVisits(SubscriptionConfig subscriptionConfig, ExtendedHazelcastService hazelcastService, @Qualifier("getSmChecksumMap") ReplicatedMap<SiriObjectStorageKey, String> checksumCache, @Qualifier("getIdForPatternChangesMap") IMap<SiriObjectStorageKey, String> idForPatternChanges, @Qualifier("getMonitoredStopVisitChangesMap") IMap<String, Set<SiriObjectStorageKey>> changesMap, @Qualifier("getLastSmUpdateRequest") IMap<String, Instant> lastUpdateRequested, @Qualifier("getSmImminentDepartureWatchMap") IMap<SiriObjectStorageKey, Long> imminentDepartureWatch, AnsharConfiguration configuration, SiriObjectFactory siriObjectFactory, VehicleJourneyService vehicleJourneyService, SiriEntityTranslator<MonitoredStopVisit> siriEntityTranslator) {
         super(SiriDataType.STOP_MONITORING);
         this.subscriptionConfig = subscriptionConfig;
         this.hazelcastService = hazelcastService;
@@ -83,6 +87,7 @@ public class MonitoredStopVisits extends SiriRepository<MonitoredStopVisit> {
         this.idForPatternChanges = idForPatternChanges;
         this.changesMap = changesMap;
         this.lastUpdateRequested = lastUpdateRequested;
+        this.imminentDepartureWatch = imminentDepartureWatch;
         this.configuration = configuration;
         this.siriObjectFactory = siriObjectFactory;
         this.vehicleJourneyService = vehicleJourneyService;
@@ -166,6 +171,7 @@ public class MonitoredStopVisits extends SiriRepository<MonitoredStopVisit> {
         for (SiriObjectStorageKey id : keysToRemove) {
             checksumCache.remove(id);
             idForPatternChanges.remove(id);
+            imminentDepartureWatch.delete(id);
         }
         logger.warn("Removing all data done");
 
@@ -184,6 +190,7 @@ public class MonitoredStopVisits extends SiriRepository<MonitoredStopVisit> {
         idForPatternChanges.clear();
         changesMap.clear();
         lastUpdateRequested.clear();
+        imminentDepartureWatch.clear();
     }
 
     public Siri createServiceDelivery(String requestorRef, String datasetId, int maxSize, Set<String> searchedStopIds, String messageId, boolean excludeTheoreticalData, long previewInterval) {
@@ -478,6 +485,7 @@ public class MonitoredStopVisits extends SiriRepository<MonitoredStopVisit> {
                             addedData.add(monitoredStopVisit);
                             currentHazelcastCache.set(key, monitoredStopVisit, expiration, TimeUnit.MILLISECONDS);
                             checksumCache.put(key, currentChecksum, expiration, TimeUnit.MILLISECONDS);
+                            watchImminentDeparture(key, monitoredStopVisit, expiration);
 
                         } else {
                             if (expiration < 0) {
@@ -499,6 +507,86 @@ public class MonitoredStopVisits extends SiriRepository<MonitoredStopVisit> {
 
         markDataReceived(SiriDataType.STOP_MONITORING, datasetId, smList.size(), changes.size(), outdatedCounter.getValue(), (invalidLocationCounter.getValue() + notMeaningfulCounter.getValue() + notUpdatedCounter.getValue()));
         return addedData;
+    }
+
+    /**
+     * Registers the stop visit for a later "Départ proche" ArrivalProximityText update, when its expected time at stop
+     * is beyond the imminent departure threshold. Otherwise, removes any previous registration.
+     */
+    private void watchImminentDeparture(SiriObjectStorageKey key, MonitoredStopVisit monitoredStopVisit, long expiration) {
+        if (!configuration.isImminentDepartureProximityTextEnabled()) {
+            return;
+        }
+        Optional<ZonedDateTime> expectedTime = StopMonitoringUtils.getExpectedTimeAtStop(monitoredStopVisit);
+        if (expectedTime.isEmpty() || StopMonitoringUtils.hasImminentDepartureProximityText(monitoredStopVisit)) {
+            imminentDepartureWatch.delete(key);
+            return;
+        }
+        long triggerTime = expectedTime.get().minus(StopMonitoringUtils.IMMINENT_DEPARTURE_THRESHOLD).toInstant().toEpochMilli();
+        if (triggerTime <= System.currentTimeMillis()) {
+            // already within (or past) the threshold : the text has not been set at reception, so the visit is past
+            imminentDepartureWatch.delete(key);
+            return;
+        }
+        imminentDepartureWatch.set(key, triggerTime, expiration, TimeUnit.MILLISECONDS);
+    }
+
+    /**
+     * Sets "Départ proche" ArrivalProximityText on stored stop visits whose expected time at stop is now less than
+     * {@link StopMonitoringUtils#IMMINENT_DEPARTURE_THRESHOLD} away, and for which no update has been received.
+     *
+     * @return updated stop visits, grouped by datasetId
+     */
+    public Map<String, List<MonitoredStopVisit>> applyImminentDepartureProximityText(ZonedDateTime now) {
+        Map<String, List<MonitoredStopVisit>> updatedByDataset = new HashMap<>();
+        Set<Map.Entry<SiriObjectStorageKey, Long>> dueEntries = imminentDepartureWatch.entrySet(Predicates.lessEqual("this", now.toInstant().toEpochMilli()));
+
+        for (Map.Entry<SiriObjectStorageKey, Long> dueEntry : dueEntries) {
+            SiriObjectStorageKey key = dueEntry.getKey();
+            String datasetId = key.getCodespaceId();
+            if (datasetId == null) {
+                imminentDepartureWatch.remove(key, dueEntry.getValue());
+                continue;
+            }
+            IMap<SiriObjectStorageKey, MonitoredStopVisit> datasetCache = hazelcastService.getMonitoredStopVisitsForDataset(datasetId);
+
+            // Lock the stop visit : an incoming update (set) on the same key waits until the text is written,
+            // so that the job never overwrites newer data with the version it has read.
+            boolean locked;
+            try {
+                locked = datasetCache.tryLock(key, IMMINENT_DEPARTURE_LOCK_WAIT_MILLIS, TimeUnit.MILLISECONDS,
+                        IMMINENT_DEPARTURE_LOCK_LEASE_MILLIS, TimeUnit.MILLISECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+            if (!locked) {
+                // key busy (update in progress) : watch entry kept, retried on next run
+                logger.debug("Unable to lock stop visit {} to set imminent departure text, will retry", key);
+                continue;
+            }
+            try {
+                // conditional removal : keeps a watch entry re-registered by a concurrent update
+                imminentDepartureWatch.remove(key, dueEntry.getValue());
+
+                MonitoredStopVisit stopVisit = datasetCache.get(key);
+                if (stopVisit == null || StopMonitoringUtils.hasImminentDepartureProximityText(stopVisit)) {
+                    continue;
+                }
+                if (!StopMonitoringUtils.setImminentDepartureProximityText(stopVisit, now)) {
+                    continue;
+                }
+                long expiration = getExpiration(stopVisit);
+                if (expiration <= 0) {
+                    continue;
+                }
+                datasetCache.set(key, stopVisit, expiration, TimeUnit.MILLISECONDS);
+                updatedByDataset.computeIfAbsent(datasetId, k -> new ArrayList<>()).add(stopVisit);
+            } finally {
+                datasetCache.unlock(key);
+            }
+        }
+        return updatedByDataset;
     }
 
     private boolean hasNoDestinationName(MonitoredVehicleJourneyStructure monitoredVehicleJourney) {
@@ -670,6 +758,7 @@ public class MonitoredStopVisits extends SiriRepository<MonitoredStopVisit> {
             String keyCriteria = incomingMonitoredStopVisitsCancellation.getItemRef() != null ? incomingMonitoredStopVisitsCancellation.getItemRef().getValue() : incomingMonitoredStopVisitsCancellation.getRecordedAtTime().format(DateTimeFormatter.ISO_DATE);
             SiriObjectStorageKey key = createKey(datasetId, keyCriteria, incomingMonitoredStopVisitsCancellation.getMonitoringRef().getValue(), vehicleJourneyName, lineName);
             hazelcastService.getMonitoredStopVisitsForDataset(datasetId).delete(key);
+            imminentDepartureWatch.delete(key);
             //logger.debug("SM - key deleted:" + key);
         }
     }

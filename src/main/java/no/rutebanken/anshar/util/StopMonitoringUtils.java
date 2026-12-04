@@ -40,13 +40,48 @@ public class StopMonitoringUtils {
             if (call == null) {
                 continue;
             }
-            ZonedDateTime expectedTime = call.getExpectedArrivalTime() != null ? call.getExpectedArrivalTime() : call.getExpectedDepartureTime();
+            ZonedDateTime expectedTime = getExpectedTimeAtStop(stopVisit).orElse(null);
             if (expectedTime != null && expectedTime.isAfter(now) && expectedTime.isBefore(limit)) {
                 NaturalLanguageStringStructure text = new NaturalLanguageStringStructure();
                 text.setValue(IMMINENT_DEPARTURE_TEXT);
                 call.setArrivalProximityText(text);
             }
         }
+    }
+
+    /**
+     * Sets "Départ proche" ArrivalProximityText on a single stop visit (same rule as
+     * {@link #setImminentDepartureProximityText(List, ZonedDateTime)}).
+     *
+     * @return true if the text has been set
+     */
+    public static boolean setImminentDepartureProximityText(MonitoredStopVisit stopVisit, ZonedDateTime now) {
+        if (stopVisit == null) {
+            return false;
+        }
+        setImminentDepartureProximityText(List.of(stopVisit), now);
+        return hasImminentDepartureProximityText(stopVisit);
+    }
+
+    public static boolean hasImminentDepartureProximityText(MonitoredStopVisit stopVisit) {
+        if (stopVisit == null || stopVisit.getMonitoredVehicleJourney() == null
+                || stopVisit.getMonitoredVehicleJourney().getMonitoredCall() == null) {
+            return false;
+        }
+        NaturalLanguageStringStructure text = stopVisit.getMonitoredVehicleJourney().getMonitoredCall().getArrivalProximityText();
+        return text != null && IMMINENT_DEPARTURE_TEXT.equals(text.getValue());
+    }
+
+    /**
+     * @return ExpectedArrivalTime of the monitored call, or ExpectedDepartureTime when ExpectedArrivalTime is null
+     */
+    public static Optional<ZonedDateTime> getExpectedTimeAtStop(MonitoredStopVisit stopVisit) {
+        if (stopVisit == null || stopVisit.getMonitoredVehicleJourney() == null
+                || stopVisit.getMonitoredVehicleJourney().getMonitoredCall() == null) {
+            return Optional.empty();
+        }
+        MonitoredCallStructure call = stopVisit.getMonitoredVehicleJourney().getMonitoredCall();
+        return Optional.ofNullable(call.getExpectedArrivalTime() != null ? call.getExpectedArrivalTime() : call.getExpectedDepartureTime());
     }
 
     public static boolean isMonitored(MonitoredStopVisit stopVisit) {

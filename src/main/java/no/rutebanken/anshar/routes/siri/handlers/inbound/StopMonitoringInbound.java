@@ -1,6 +1,7 @@
 package no.rutebanken.anshar.routes.siri.handlers.inbound;
 
 import jakarta.xml.bind.JAXBException;
+import no.rutebanken.anshar.config.AnsharConfiguration;
 import no.rutebanken.anshar.data.DiscoveryCache;
 import no.rutebanken.anshar.data.MonitoredStopVisits;
 import no.rutebanken.anshar.data.util.CustomSiriXml;
@@ -20,7 +21,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import uk.org.siri.siri21.MonitoredStopVisit;
 import uk.org.siri.siri21.MonitoredStopVisitCancellation;
@@ -54,8 +54,8 @@ public class StopMonitoringInbound {
     private KafkaConfig kafkaConfig;
     @Autowired
     private DiscoveryCache discoveryCache;
-    @Value("${anshar.inbound.sm.imminent.departure.proximity.text.enabled:false}")
-    private boolean imminentDepartureProximityTextEnabled;
+    @Autowired
+    private AnsharConfiguration configuration;
 
     public boolean ingestStopVisitFromApi(SiriDataType dataFormat, String dataSetId, Siri incoming, List<SubscriptionSetup> subscriptionSetupList, Long inboundTime) {
         // logger.debug("Got SM-delivery: Subscription [{}] {}", subscriptionSetupList);
@@ -183,7 +183,7 @@ public class StopMonitoringInbound {
     }
 
     private void applyImminentDepartureProximityText(List<MonitoredStopVisit> stopVisits) {
-        if (imminentDepartureProximityTextEnabled) {
+        if (configuration.isImminentDepartureProximityTextEnabled()) {
             StopMonitoringUtils.setImminentDepartureProximityText(stopVisits, ZonedDateTime.now());
         }
     }
