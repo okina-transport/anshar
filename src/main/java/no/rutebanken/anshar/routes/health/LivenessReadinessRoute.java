@@ -32,10 +32,7 @@ import no.rutebanken.anshar.subscription.SubscriptionSetup;
 import no.rutebanken.anshar.subscription.helpers.RequestType;
 import org.apache.camel.Exchange;
 import org.apache.commons.collections4.CollectionUtils;
-import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
@@ -47,16 +44,20 @@ import uk.org.siri.siri21.Siri;
 import javax.ws.rs.core.MediaType;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.transform.TransformerException;
-import java.io.*;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileNotFoundException;
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.text.MessageFormat;
 import java.time.LocalTime;
 import java.time.ZonedDateTime;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import static no.rutebanken.anshar.routes.health.IncomingFlowType.SIRI;
@@ -67,7 +68,6 @@ import static no.rutebanken.anshar.routes.health.IncomingFlowType.SIRI;
 public class LivenessReadinessRoute extends RestRouteBuilder {
     public static final String NOTIFY_HUBOT_ROUTE = "direct:notify.hubot";
     public static final String NOTIFY_TARGET_HEADER = "notify-target";
-    private static final Logger logger = LoggerFactory.getLogger(LivenessReadinessRoute.class);
     public static final String HUBOT_NOTIFY_TARGET = "hubot";
     private final JmxCollector jmxCollector;
     private final ISet<String> unhealthySubscriptionsAlreadyNotified;
@@ -76,6 +76,7 @@ public class LivenessReadinessRoute extends RestRouteBuilder {
     private final PrometheusMetricsService prometheusRegistry;
     private final SubscriptionConfig subscriptionConfig;
     private final IncomingDataHealthService incomingDataHealthService;
+    private final CheckStatusHttpClient checkStatusHttpClient;
     private final String hubotSource;
     private final String hubotIconFail;
     private final String hubotMessageFail;
@@ -101,7 +102,8 @@ public class LivenessReadinessRoute extends RestRouteBuilder {
                                   SubscriptionManager subscriptionManager,
                                   PrometheusMetricsService prometheusRegistry,
                                   SubscriptionConfig subscriptionConfig,
-                                  IncomingDataHealthService incomingDataHealthService) {
+                                  IncomingDataHealthService incomingDataHealthService,
+                                  CheckStatusHttpClient checkStatusHttpClient) {
         this.hubotSource = hubotSource;
         this.hubotIconFail = hubotIconFail;
         this.hubotMessageFail = hubotMessageFail;
@@ -121,13 +123,14 @@ public class LivenessReadinessRoute extends RestRouteBuilder {
             try {
                 tmpJmxCollector = new JmxCollector(new File(pathToJmxMetricsConfiguration)).register();
             } catch (Exception e) {
-                logger.error("Error creating jmx collector", e);
+                log.error("Error creating jmx collector", e);
             }
         } else {
-            logger.info("Jmx metrics scraping is disabled");
+            log.info("Jmx metrics scraping is disabled");
         }
         this.jmxCollector = tmpJmxCollector;
         this.incomingDataHealthService = incomingDataHealthService;
+        this.checkStatusHttpClient = checkStatusHttpClient;
     }
 
     @Override
@@ -339,7 +342,7 @@ public class LivenessReadinessRoute extends RestRouteBuilder {
         siriStatus.setType(SIRI);
 
         try {
-            FlowStatus status = launchCheckStatus(subscriptionsByUrl.getFirst());
+            FlowStatus status = runCheckStatus(subscriptionsByUrl.getFirst());
             siriStatus.setStatus(status.name());
         } catch (Exception e) {
             incomingDataHealthService.sendSubscriptionMonitoringData(SIRI.getCode(), subscriptionsByUrl.getFirst().getDatasetId(), "500", subscriptionsByUrl.getFirst().getUrlMap().get(RequestType.SUBSCRIBE));
@@ -350,67 +353,32 @@ public class LivenessReadinessRoute extends RestRouteBuilder {
         return siriStatus;
     }
 
-    private FlowStatus launchCheckStatus(SubscriptionSetup subscription) throws IOException, InterruptedException, XMLStreamException, JAXBException, TransformerException {
-        Siri checkStatusRequest = SiriObjectFactory.createCheckStatusRequest(subscription);
-        String body = CustomSiriXml.toXml(checkStatusRequest);
-        String transformedBody = body;
-        if (subscription.getServiceType().equals(SubscriptionSetup.ServiceType.SOAP)) {
-            transformedBody = CustomSiriXml.rawToSoap(body);
-        }
-
-        try (HttpClient client = HttpClient.newHttpClient()) {
-            String producerUrl = subscription.getUrlMap().get(RequestType.CHECK_STATUS);
-            if (StringUtils.isBlank(producerUrl)) {
-                producerUrl = subscription.getUrlMap().get(RequestType.SUBSCRIBE);
-            }
-            HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
-                    .uri(URI.create(producerUrl))
-                    .header("Content-Type", subscription.getContentType())
-                    .POST(HttpRequest.BodyPublishers.ofString(transformedBody, StandardCharsets.UTF_8));
-
-            if (MapUtils.isNotEmpty(subscription.getCustomHeaders())) {
-                subscription.getCustomHeaders().forEach((key, value) -> requestBuilder.headers(key, value.toString()));
-            }
-
-            HttpResponse<String> response = client.send(requestBuilder.build(), HttpResponse.BodyHandlers.ofString());
-
-            if (response.statusCode() == 200 && isStatusOk(response.body())) {
-                incomingDataHealthService.sendSubscriptionMonitoringData(SIRI.getCode(), subscription.getDatasetId(), "200", producerUrl, subscription.getSubscriptionType());
-                return FlowStatus.OK;
-            } else {
-                incomingDataHealthService.sendSubscriptionMonitoringData(SIRI.getCode(), subscription.getDatasetId(), String.valueOf(response.statusCode()), producerUrl, subscription.getSubscriptionType());
-                log.debug("original body : {}", body);
-                log.debug("transformed body : {}", transformedBody);
-                if (log.isDebugEnabled()) {
-                    log.debug("checkStatus error: {} - {}", response.statusCode(), response.body());
-                }
-            }
-            return FlowStatus.ERROR;
-        }
+    private static String buildCheckStatusBody(SubscriptionSetup subscription) throws JAXBException, FileNotFoundException, TransformerException {
+        String body = CustomSiriXml.toXml(SiriObjectFactory.createCheckStatusRequest(subscription));
+        return subscription.getServiceType() == SubscriptionSetup.ServiceType.SOAP ? CustomSiriXml.rawToSoap(body) : body;
     }
 
-    public ZonedDateTime getServerStartDate(SubscriptionSetup subscription) throws IOException, InterruptedException, XMLStreamException, JAXBException, TransformerException {
-        Siri checkStatusRequest = SiriObjectFactory.createCheckStatusRequest(subscription);
-        String body = CustomSiriXml.toXml(checkStatusRequest);
-        if (subscription.getServiceType().equals(SubscriptionSetup.ServiceType.SOAP)) {
-            body = CustomSiriXml.rawToSoap(body);
+    private FlowStatus runCheckStatus(SubscriptionSetup subscription) throws IOException, XMLStreamException, JAXBException, TransformerException {
+        String body = buildCheckStatusBody(subscription);
+        String producerUrl = StringUtils.defaultIfBlank(
+                subscription.getUrlMap().get(RequestType.CHECK_STATUS),
+                subscription.getUrlMap().get(RequestType.SUBSCRIBE));
+
+        CheckStatusHttpClient.Response response = checkStatusHttpClient.post(producerUrl, subscription.getContentType(), subscription.getCustomHeaders(), body);
+        boolean statusOk = response.statusCode() == 200 && isStatusOk(response.body());
+        incomingDataHealthService.sendSubscriptionMonitoringData(SIRI.getCode(), subscription.getDatasetId(), String.valueOf(response.statusCode()), producerUrl, subscription.getSubscriptionType());
+
+        if (statusOk) {
+            return FlowStatus.OK;
         }
-        try (HttpClient client = HttpClient.newHttpClient()) {
-            HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
-                    .uri(URI.create(subscription.getUrlMap().get(RequestType.SUBSCRIBE)))
-                    .header("Content-Type", subscription.getContentType())
-                    .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8));
+        log.debug("checkStatus error: {} - request: {} - response: {}", response.statusCode(), body, response.body());
+        return FlowStatus.ERROR;
+    }
 
-            if (MapUtils.isNotEmpty(subscription.getCustomHeaders()))
-                subscription.getCustomHeaders().forEach((key, value) -> requestBuilder.headers(key, value.toString()));
-
-            HttpResponse<String> response = client.send(requestBuilder.build(), HttpResponse.BodyHandlers.ofString());
-
-            if (response.statusCode() == 200) {
-                return extractStartDate(response.body());
-            }
-            return null;
-        }
+    public ZonedDateTime getServerStartDate(SubscriptionSetup subscription) throws IOException, XMLStreamException, JAXBException, TransformerException {
+        String body = buildCheckStatusBody(subscription);
+        CheckStatusHttpClient.Response response = checkStatusHttpClient.post(subscription.getUrlMap().get(RequestType.SUBSCRIBE), subscription.getContentType(), subscription.getCustomHeaders(), body);
+        return response.statusCode() == 200 ? extractStartDate(response.body()) : null;
     }
 
     private ZonedDateTime extractStartDate(String body) throws FileNotFoundException, TransformerException, XMLStreamException, JAXBException {
@@ -434,7 +402,7 @@ public class LivenessReadinessRoute extends RestRouteBuilder {
             Siri siriResponse = SiriValueTransformer.parseXml(inputStream);
             return siriResponse.getCheckStatusResponse() != null && siriResponse.getCheckStatusResponse().isStatus();
         } catch (Exception e) {
-            logger.error("Error while trying to process chekStatus Response. body: {}", body);
+            log.error("Error while trying to process chekStatus Response. body: {}", body);
             throw e;
         }
     }
