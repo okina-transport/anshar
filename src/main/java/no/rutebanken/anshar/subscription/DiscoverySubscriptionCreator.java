@@ -13,6 +13,7 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import uk.org.siri.siri21.Siri;
 
@@ -39,14 +40,20 @@ public class DiscoverySubscriptionCreator {
 
     private final ExtendedHazelcastService hazelcast;
 
+    private String inboundUrl;
+
     @Produce(SEND_DISCOVERY_REQUEST_ROUTE)
     protected ProducerTemplate discoveryRequestProducer;
 
 
-    public DiscoverySubscriptionCreator(SubscriptionConfig subscriptionConfig, SubscriptionInitializer subscriptionInitializer, ExtendedHazelcastService hazelcast) {
+    public DiscoverySubscriptionCreator(SubscriptionConfig subscriptionConfig,
+                                        SubscriptionInitializer subscriptionInitializer,
+                                        ExtendedHazelcastService hazelcast,
+                                        @Value("${anshar.inbound.url}") String inboundUrl) {
         this.subscriptionConfig = subscriptionConfig;
         this.subscriptionInitializer = subscriptionInitializer;
         this.hazelcast = hazelcast;
+        this.inboundUrl = inboundUrl;
     }
 
     public void createDiscoverySubscriptions() {
@@ -136,7 +143,7 @@ public class DiscoverySubscriptionCreator {
         for (String currentRef : referenceList) {
 
             if (currentNbOfMonitoredRef == 0) {
-                currentSubscription = createSubscriptionSetup(currentRef, discoveryParams, subscriptionNb);
+                currentSubscription = createSubscriptionSetup(currentRef, discoveryParams, subscriptionNb, IDUtils.getUniqueInternalIdForDiscoverySubscription());
                 subscriptionNb++;
                 currentNbOfMonitoredRef++;
                 continue;
@@ -161,7 +168,7 @@ public class DiscoverySubscriptionCreator {
         return results;
     }
 
-    private SubscriptionSetup createSubscriptionSetup(String value, DiscoverySubscription discoveryParams, int currentSubcrtiptionNb) {
+    private SubscriptionSetup createSubscriptionSetup(String value, DiscoverySubscription discoveryParams, int currentSubcrtiptionNb, long internalId) {
         String type = getSubscriptionTypePrefix(discoveryParams.getDiscoveryType());
         SubscriptionSetup newSubscription = new SubscriptionSetup();
         newSubscription.setDatasetId(discoveryParams.getDatasetId());
@@ -176,7 +183,7 @@ public class DiscoverySubscriptionCreator {
         newSubscription.setPreviewIntervalSeconds(discoveryParams.getPreviewIntervalSeconds());
         newSubscription.setOperatorNamespace("http://wsdl.siri.org.uk");
         newSubscription.setRequestorRef(discoveryParams.getRequestorRef());
-        newSubscription.setInternalId(IDUtils.getUniqueInternalIdForDiscoverySubscription());
+        newSubscription.setInternalId(internalId);
 
         Map<RequestType, String> urlMap = new EnumMap<>(RequestType.class);
         urlMap.put(RequestType.SUBSCRIBE, discoveryParams.getUrl());
@@ -219,6 +226,21 @@ public class DiscoverySubscriptionCreator {
         newSubscription.getLineRefValues().add(lineRefValue);
         newSubscription.setActive(true);
         return newSubscription;
+    }
+
+    public SubscriptionSetup createSampleSubscriptionSetup(DiscoverySubscription discoveryParams){
+        String exempleRef;
+        if (SiriDataType.STOP_MONITORING.equals(discoveryParams.getDiscoveryType())) {
+            exempleRef = "EXEMPLE_STOP_REF";
+        } else {
+            exempleRef = "EXEMPLE_LINE_REF";
+        }
+        Long randomId = Math.abs(new Random().nextLong());
+        SubscriptionSetup sampleSetup = createSubscriptionSetup(exempleRef, discoveryParams, 0, randomId);
+        // Real subscriptions get their address in SubscriptionInitializer#addInfoToSubscription.
+        // Without it, buildUrl() would produce "null/2.0/ws/..." for the ConsumerAddress.
+        sampleSetup.setAddress(inboundUrl);
+        return sampleSetup;
     }
 
     private Optional<DiscoverySubscription> findDiscoveryParam(String originalUrl, SiriDataType discoveryType) {
