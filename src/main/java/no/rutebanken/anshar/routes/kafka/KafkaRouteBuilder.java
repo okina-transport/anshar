@@ -29,14 +29,21 @@ public class KafkaRouteBuilder extends RouteBuilder {
     private final OperatorService operatorService;
     private final KeepOnlyKafkaHeaders keepOnlyKafkaHeaders;
     private final IdProcessingProcessor idProcessingProcessor;
+    private final KafkaSendExecutorFactory kafkaSendExecutorFactory;
 
-    public KafkaRouteBuilder(KafkaConfig kafkaConfig, OperatorService operatorService, KeepOnlyKafkaHeaders keepOnlyKafkaHeaders, IdProcessingProcessor idProcessingProcessor) {
+    public KafkaRouteBuilder(KafkaConfig kafkaConfig, OperatorService operatorService, KeepOnlyKafkaHeaders keepOnlyKafkaHeaders, IdProcessingProcessor idProcessingProcessor,
+                             KafkaSendExecutorFactory kafkaSendExecutorFactory) {
         this.kafkaConfig = kafkaConfig;
         this.operatorService = operatorService;
         this.keepOnlyKafkaHeaders = keepOnlyKafkaHeaders;
         this.idProcessingProcessor = idProcessingProcessor;
+        this.kafkaSendExecutorFactory = kafkaSendExecutorFactory;
     }
 
+    /**
+     * Each KAFKA wireTap uses its own bounded pool which discards messages when full (see {@link KafkaSendExecutorFactory}),
+     * so that an unavailable broker never blocks the threads sending the messages (SIRI ingestion, health checks...).
+     */
     @Override
     public void configure() throws Exception {
         errorHandler(noErrorHandler());
@@ -44,7 +51,8 @@ public class KafkaRouteBuilder extends RouteBuilder {
             from(SEND_SM_IN_TO_KAFKA)
                     .marshal(SiriDataFormatHelper.getThreadSafeSiriJaxbDataformat())
                     .process(keepOnlyKafkaHeaders)
-                    .wireTap(kafkaConfig.createCamelProducerConfig(kafkaConfig.getSmInTopic()));
+                    .wireTap(kafkaConfig.createCamelProducerConfig(kafkaConfig.getSmInTopic()))
+                    .executorService(kafkaSendExecutorFactory.create(kafkaConfig.getSmInTopic()));
         } else {
             from(SEND_SM_IN_TO_KAFKA)
                     .to(KAFKA_DISABLED_STUB) // does nothing but required otherwise camel crash @ start-up
@@ -55,7 +63,8 @@ public class KafkaRouteBuilder extends RouteBuilder {
             from(SEND_SX_IN_TO_KAFKA)
                     .marshal(SiriDataFormatHelper.getThreadSafeSiriJaxbDataformat())
                     .process(keepOnlyKafkaHeaders)
-                    .wireTap(kafkaConfig.createCamelProducerConfig(kafkaConfig.getSxInTopic()));
+                    .wireTap(kafkaConfig.createCamelProducerConfig(kafkaConfig.getSxInTopic()))
+                    .executorService(kafkaSendExecutorFactory.create(kafkaConfig.getSxInTopic()));
         } else {
             from(SEND_SX_IN_TO_KAFKA)
                     .to(KAFKA_DISABLED_STUB) // does nothing but required otherwise camel crash @ start-up
@@ -70,7 +79,8 @@ public class KafkaRouteBuilder extends RouteBuilder {
                         e.getIn().setBody(stringMsg);
                     })
                     .process(keepOnlyKafkaHeaders)
-                    .wireTap(kafkaConfig.createCamelProducerConfig(kafkaConfig.getGmInTopic()));
+                    .wireTap(kafkaConfig.createCamelProducerConfig(kafkaConfig.getGmInTopic()))
+                    .executorService(kafkaSendExecutorFactory.create(kafkaConfig.getGmInTopic()));
         } else {
             from(SEND_GM_IN_TO_KAFKA)
                     .to(KAFKA_DISABLED_STUB) // does nothing but required otherwise camel crash @ start-up
@@ -88,7 +98,8 @@ public class KafkaRouteBuilder extends RouteBuilder {
                         e.getMessage().setHeader(KafkaHeaders.OPERATORS_HEADER, operatorBytes);
                     })
                     .marshal(SiriDataFormatHelper.getThreadSafeSiriJaxbDataformat())
-                    .wireTap(kafkaConfig.createCamelProducerConfig(kafkaConfig.getSxOutTopic()));
+                    .wireTap(kafkaConfig.createCamelProducerConfig(kafkaConfig.getSxOutTopic()))
+                    .executorService(kafkaSendExecutorFactory.create(kafkaConfig.getSxOutTopic()));
         } else {
             from(SEND_SX_OUT_TO_KAFKA)
                     .log(LoggingLevel.WARN, "Sending SIRI SX messages to KAFKA is disabled")
@@ -99,7 +110,8 @@ public class KafkaRouteBuilder extends RouteBuilder {
                     .process(keepOnlyKafkaHeaders)
                     .process(idProcessingProcessor)
                     .marshal(SiriDataFormatHelper.getThreadSafeSiriJaxbDataformat())
-                    .wireTap(kafkaConfig.createCamelProducerConfig(kafkaConfig.getSmOutTopic()));
+                    .wireTap(kafkaConfig.createCamelProducerConfig(kafkaConfig.getSmOutTopic()))
+                    .executorService(kafkaSendExecutorFactory.create(kafkaConfig.getSmOutTopic()));
         } else {
             from(SEND_SM_OUT_TO_KAFKA)
                     .to(KAFKA_DISABLED_STUB) // does nothing but required otherwise camel crash @ start-up
@@ -115,7 +127,8 @@ public class KafkaRouteBuilder extends RouteBuilder {
                         String stringMsg = CustomSiriXml.toXml(siri);
                         e.getIn().setBody(stringMsg);
                     })
-                    .wireTap(kafkaConfig.createCamelProducerConfig(kafkaConfig.getGmOutTopic()));
+                    .wireTap(kafkaConfig.createCamelProducerConfig(kafkaConfig.getGmOutTopic()))
+                    .executorService(kafkaSendExecutorFactory.create(kafkaConfig.getGmOutTopic()));
         } else {
             from(SEND_GM_OUT_TO_KAFKA)
                     .to(KAFKA_DISABLED_STUB) // does nothing but required otherwise camel crash @ start-up
@@ -128,7 +141,8 @@ public class KafkaRouteBuilder extends RouteBuilder {
                     .marshal()
                     .json()
                     .process(keepOnlyKafkaHeaders)
-                    .wireTap(kafkaConfig.createCamelProducerConfig(kafkaConfig.getTrInSubscriptionDataTopic()));
+                    .wireTap(kafkaConfig.createCamelProducerConfig(kafkaConfig.getTrInSubscriptionDataTopic()))
+                    .executorService(kafkaSendExecutorFactory.create(kafkaConfig.getTrInSubscriptionDataTopic()));
         } else {
             from(SEND_TR_IN_SUBSCRIPTION_DATA_TO_KAFKA)
                     .log(LoggingLevel.WARN, "Sending TR in subscription data to KAFKA is disabled")
@@ -140,13 +154,15 @@ public class KafkaRouteBuilder extends RouteBuilder {
                     .marshal()
                     .json()
                     .process(keepOnlyKafkaHeaders)
-                    .wireTap(kafkaConfig.createCamelProducerConfig(kafkaConfig.getThTrConsistencyTopic()));
+                    .wireTap(kafkaConfig.createCamelProducerConfig(kafkaConfig.getThTrConsistencyTopic()))
+                    .executorService(kafkaSendExecutorFactory.create(kafkaConfig.getThTrConsistencyTopic()));
             from(SEND_TR_IN_SUBSCRIPTION_MONITORING_TO_KAFKA)
                     .log(LoggingLevel.DEBUG, "Sending TR in subscription monitoring to KAFKA")
                     .marshal()
                     .json()
                     .process(keepOnlyKafkaHeaders)
-                    .wireTap(kafkaConfig.createCamelProducerConfig(kafkaConfig.getTrInSubscriptionMonitoringTopic()));
+                    .wireTap(kafkaConfig.createCamelProducerConfig(kafkaConfig.getTrInSubscriptionMonitoringTopic()))
+                    .executorService(kafkaSendExecutorFactory.create(kafkaConfig.getTrInSubscriptionMonitoringTopic()));
         } else {
             from(SEND_TH_TR_CONSISTENCY_REPORT_TO_KAFKA)
                     .log(LoggingLevel.WARN, "Sending messages to KAFKA is disabled")

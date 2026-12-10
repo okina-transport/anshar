@@ -14,6 +14,7 @@ import org.apache.camel.impl.DefaultCamelContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationContext;
 import uk.org.siri.siri21.LineRef;
 import uk.org.siri.siri21.MonitoredStopVisitCancellation;
@@ -68,7 +69,8 @@ class KafkaRouteBuilderIdProcessingTest {
                 kafkaConfig,
                 mock(OperatorService.class),
                 new KeepOnlyKafkaHeaders(mock(AnsharConfiguration.class)),
-                new IdProcessingProcessor(subscriptionConfig));
+                new IdProcessingProcessor(subscriptionConfig),
+                new KafkaSendExecutorFactory(1, 10, mock(ObjectProvider.class)));
 
         camelContext = new DefaultCamelContext();
         camelContext.addRoutes(routeBuilder);

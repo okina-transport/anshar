@@ -762,5 +762,5 @@ public class PrometheusMetricsService extends PrometheusMeterRegistry implements
         return 0;
     }
 
-    public enum KafkaStatus {SENT, ACKED, FAILED}
+    public enum KafkaStatus {SENT, ACKED, FAILED, DISCARDED}
 }
