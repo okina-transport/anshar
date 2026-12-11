@@ -331,7 +331,13 @@ public class MessagingRoute extends RestRouteBuilder {
                             .end()
                             .removeHeaders("*", "subscriptionId", "breadcrumbId", "target_topic", INBOUND_TIME_HEADER_NAME)
                             .to("direct:compress.jaxb")
-                            .toD("${header.target_topic}?deliveryMode=1")
+                            .choice()
+                                // deliveryMode is a JMS option, unknown to the direct component
+                                .when(header("target_topic").startsWith("direct:"))
+                                    .toD("${header.target_topic}")
+                                .otherwise()
+                                    .toD("${header.target_topic}?deliveryMode=1")
+                            .end()
                 .end()
         ;
 
