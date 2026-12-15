@@ -37,6 +37,9 @@ import no.rutebanken.anshar.routes.outbound.ServerSubscriptionManager;
 import no.rutebanken.anshar.routes.outbound.model.ConsumerErrorDTO;
 import no.rutebanken.anshar.routes.siri.Siri20RequestHandlerRoute;
 import no.rutebanken.anshar.routes.siri.helpers.SiriObjectFactory;
+import no.rutebanken.anshar.routes.siri.theoretical.IntegrationReport;
+import no.rutebanken.anshar.routes.siri.theoretical.TheoreticalSiriSmConsumer;
+import no.rutebanken.anshar.routes.siri.theoretical.ThSmTrigger;
 import no.rutebanken.anshar.routes.validation.SiriXmlValidator;
 import no.rutebanken.anshar.subscription.SiriDataType;
 import no.rutebanken.anshar.subscription.SubscriptionInfo;
@@ -61,6 +64,7 @@ import java.util.*;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static javax.ws.rs.core.MediaType.APPLICATION_JSON;
@@ -79,6 +83,8 @@ public class AdministrationRoute extends RestRouteBuilder {
     public static final String ISHTAR_GET_SUBSCRIPTION_REQUEST_ROUTE = "direct:ishtar.get.subscription.request";
     public static final String ISHTAR_CLEAR_CACHE_BY_DATASET_ID = "direct:ishtar.clear.cache.by.datasetId";
     public static final String GET_CONSISTENCY_REPORT_BY_DATASET_ID = "direct:get.consistency.report.by.datasetId";
+    public static final String TH_SM_INTEGRATE_ROUTE = "direct:th.sm.integrate";
+    private static final Pattern TH_SM_DATASET_PATTERN = Pattern.compile("[A-Za-z0-9_-]+");
     private static final String GET_QUAY_MAPPINGS_ROUTE = "direct:get.quay.mappings";
     private static final String GET_STOP_PLACE_MAPPINGS_ROUTE = "direct:get.stop.place.mappings";
     public static final String TERMINATE_SUBSCRIPTION_ROUTE = "direct:terminate.subscription";
@@ -118,12 +124,13 @@ public class AdministrationRoute extends RestRouteBuilder {
     private final OutboundErrorHandler outboundErrorHandler;
     private final UserActionLoggingService userActionLoggingService;
     private final StopPlaceUpdaterService stopPlaceUpdaterService;
+    private final TheoreticalSiriSmConsumer theoreticalSiriSmConsumer;
     private final boolean situationsDebugEndpoint;
     private final int maximumOutboundErrorsAllowed;
     private final boolean autoLockVerificationEnabled;
 
     public AdministrationRoute(@Value("${maximum.outbound.errors.allowed.by.url:2}") int maximumOutboundErrorsAllowed, ExtendedHazelcastService extendedHazelcastService, SubscriptionManager subscriptionManager, ServerSubscriptionManager serverSubscriptionManager, HealthManager healthManager, AdminRouteHelper helper, AnsharConfiguration configuration, SiriXmlValidator siriXmlValidator, ConsistencyService consistencyService, ConsistencyForAllDatasetsProcessor cfadp, @Value("${anshar.route.singleton.policy.automatic.verification:false}") boolean autoLockVerificationEnabled, @Value("${anshar.situations.debug.endpoint.enabled:false}")
-    boolean situationsDebugEndpoint, OutboundErrorHandler outboundErrorHandler, UserActionLoggingService userActionLoggingService, StopPlaceUpdaterService stopPlaceUpdaterService) {
+    boolean situationsDebugEndpoint, OutboundErrorHandler outboundErrorHandler, UserActionLoggingService userActionLoggingService, StopPlaceUpdaterService stopPlaceUpdaterService, TheoreticalSiriSmConsumer theoreticalSiriSmConsumer) {
         this.maximumOutboundErrorsAllowed = maximumOutboundErrorsAllowed;
         this.extendedHazelcastService = extendedHazelcastService;
         this.subscriptionManager = subscriptionManager;
@@ -139,6 +146,7 @@ public class AdministrationRoute extends RestRouteBuilder {
         this.outboundErrorHandler = outboundErrorHandler;
         this.userActionLoggingService = userActionLoggingService;
         this.stopPlaceUpdaterService = stopPlaceUpdaterService;
+        this.theoreticalSiriSmConsumer = theoreticalSiriSmConsumer;
     }
 
     @Override
@@ -181,6 +189,7 @@ public class AdministrationRoute extends RestRouteBuilder {
                 .post("/unbanurl").produces(APPLICATION_JSON).to("direct:unbanurl")
                 .delete("/dataset/{datasetId}").to(ISHTAR_CLEAR_CACHE_BY_DATASET_ID)
                 .get("/consistency-reports/{datasetId}").produces(APPLICATION_JSON).to(GET_CONSISTENCY_REPORT_BY_DATASET_ID)
+                .post("/th-sm/datasets/{datasetId}/integrations").produces(APPLICATION_JSON).to(TH_SM_INTEGRATE_ROUTE)
                 .get("/stop-mappings/quays").produces(APPLICATION_JSON).to(GET_QUAY_MAPPINGS_ROUTE)
                 .get("/stop-mappings/stop-places").produces(APPLICATION_JSON).to(GET_STOP_PLACE_MAPPINGS_ROUTE)
         ;
@@ -296,6 +305,24 @@ public class AdministrationRoute extends RestRouteBuilder {
                 .wireTap(KafkaRouteBuilder.SEND_TH_TR_CONSISTENCY_REPORT_TO_KAFKA) // send to KAFKA async
                 .marshal()
                 .json();
+
+        // synchronous TH SM integration of one dataset (Ishtar), ignores the anshar.generate-siri-from-th.datasets allow-list
+        from(TH_SM_INTEGRATE_ROUTE)
+                .process(e -> {
+                    String datasetId = e.getIn().getHeader(DATASET_ID_HEADER_NAME, String.class);
+                    // the dataset id builds a file path, a lock key and a map name: same rule as Chouette dataset names
+                    IntegrationReport report = datasetId == null || !TH_SM_DATASET_PATTERN.matcher(datasetId).matches()
+                            ? new IntegrationReport(String.valueOf(datasetId), ThSmTrigger.ISHTAR)
+                                    .failed(IntegrationReport.Error.INVALID_DATASET_ID, "Invalid dataset id")
+                            : configuration.processSM()
+                            ? theoreticalSiriSmConsumer.integrate(datasetId, ThSmTrigger.ISHTAR, true)
+                            : new IntegrationReport(datasetId.toLowerCase(Locale.ROOT), ThSmTrigger.ISHTAR)
+                                    .failed(IntegrationReport.Error.SM_DISABLED, "This instance does not process SM data");
+                    e.getMessage().setBody(new ObjectMapper().writeValueAsString(report));
+                    e.getMessage().setHeader(Exchange.HTTP_RESPONSE_CODE, report.getHttpStatus());
+                    e.getMessage().setHeader(Exchange.CONTENT_TYPE, APPLICATION_JSON);
+                })
+                .routeId("admin.th.sm.integrate");
 
         from(GET_QUAY_MAPPINGS_ROUTE)
                 .process(e -> e.getIn().setBody(stopPlaceUpdaterService.getQuayMappings()))
