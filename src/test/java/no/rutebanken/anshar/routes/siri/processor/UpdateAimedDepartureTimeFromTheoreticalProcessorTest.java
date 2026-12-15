@@ -143,10 +143,74 @@ class UpdateAimedDepartureTimeFromTheoreticalProcessorTest {
     @Test
     void smUnknownVehicleJourneyIsLeftUntouched() {
         MonitoredStopVisit visit = stopVisit("unknownVj", "stopB", time(30, 8, 10));
+        visit.getMonitoredVehicleJourney().getMonitoredCall().setAimedDepartureTime(INITIAL_AIMED_DEPARTURE);
 
         processor.process(smSiri(visit));
 
         assertThat(aimedDeparture(visit)).isEqualTo(INITIAL_AIMED_DEPARTURE);
+    }
+
+    @Test
+    void smAimedDepartureTimeIsPreferredOverAimedArrivalTime() {
+        // stopA served at 08:01 and 08:21: arrival points to the first passage, departure to the second
+        MonitoredStopVisit visit = stopVisit(VJ_ID, "stopA", time(30, 8, 0));
+        visit.getMonitoredVehicleJourney().getMonitoredCall().setAimedDepartureTime(time(30, 8, 20));
+
+        processor.process(smSiri(visit));
+
+        assertThat(aimedDeparture(visit)).isEqualTo(time(30, 8, 21));
+    }
+
+    @Test
+    void smAimedArrivalTimeIsPreferredOverExpectedDepartureTime() {
+        MonitoredStopVisit visit = stopVisit(VJ_ID, "stopA", time(30, 8, 0));
+        visit.getMonitoredVehicleJourney().getMonitoredCall().setExpectedDepartureTime(time(30, 8, 20));
+
+        processor.process(smSiri(visit));
+
+        assertThat(aimedDeparture(visit)).isEqualTo(time(30, 8, 1));
+    }
+
+    @Test
+    void smExpectedDepartureTimeIsPreferredOverExpectedArrivalTime() {
+        MonitoredStopVisit visit = stopVisit(VJ_ID, "stopA", null);
+        MonitoredCallStructure call = visit.getMonitoredVehicleJourney().getMonitoredCall();
+        call.setExpectedArrivalTime(time(30, 8, 0));
+        call.setExpectedDepartureTime(time(30, 8, 20));
+
+        processor.process(smSiri(visit));
+
+        assertThat(aimedDeparture(visit)).isEqualTo(time(30, 8, 21));
+    }
+
+    @Test
+    void smAimedDepartureTimeOnlyIsUsedToPickClosestDate() {
+        MonitoredStopVisit visit = stopVisit(VJ_ID, "stopB", null);
+        visit.getMonitoredVehicleJourney().getMonitoredCall().setAimedDepartureTime(time(1, 8, 14));
+
+        processor.process(smSiri(visit));
+
+        assertThat(aimedDeparture(visit)).isEqualTo(time(1, 8, 15));
+    }
+
+    @Test
+    void vmAimedDepartureTimeIsPreferredOverAimedArrivalTime() {
+        VehicleActivityStructure.MonitoredVehicleJourney journey = new VehicleActivityStructure.MonitoredVehicleJourney();
+        journey.setFramedVehicleJourneyRef(framedRef(VJ_ID));
+        MonitoredCallStructure call = monitoredCall("stopA", time(30, 8, 0));
+        call.setAimedDepartureTime(time(30, 8, 20));
+        journey.setMonitoredCall(call);
+        VehicleActivityStructure activity = new VehicleActivityStructure();
+        activity.setMonitoredVehicleJourney(journey);
+
+        VehicleMonitoringDeliveryStructure delivery = new VehicleMonitoringDeliveryStructure();
+        delivery.getVehicleActivities().add(activity);
+        Siri siri = siri();
+        siri.getServiceDelivery().getVehicleMonitoringDeliveries().add(delivery);
+
+        processor.process(siri);
+
+        assertThat(call.getAimedDepartureTime()).isEqualTo(time(30, 8, 21));
     }
 
     @Test
@@ -204,6 +268,52 @@ class UpdateAimedDepartureTimeFromTheoreticalProcessorTest {
     }
 
     @Test
+    void etRecordedAndEstimatedCallsUseDepartureTimesAsReference() {
+        // stopA served at 08:01 and 08:21: arrival times point to the first passage, departure times to the second
+        RecordedCall recordedCall = new RecordedCall();
+        recordedCall.setStopPointRef(stopPointRef("stopA"));
+        recordedCall.setAimedArrivalTime(time(30, 8, 0));
+        recordedCall.setAimedDepartureTime(time(30, 8, 20));
+
+        EstimatedCall aimedDepartureCall = new EstimatedCall();
+        aimedDepartureCall.setStopPointRef(stopPointRef("stopA"));
+        aimedDepartureCall.setAimedArrivalTime(time(30, 8, 0));
+        aimedDepartureCall.setAimedDepartureTime(time(30, 8, 20));
+
+        EstimatedCall expectedDepartureCall = new EstimatedCall();
+        expectedDepartureCall.setStopPointRef(stopPointRef("stopA"));
+        expectedDepartureCall.setExpectedArrivalTime(time(30, 8, 0));
+        expectedDepartureCall.setExpectedDepartureTime(time(30, 8, 20));
+
+        EstimatedCall aimedArrivalOverExpectedDepartureCall = new EstimatedCall();
+        aimedArrivalOverExpectedDepartureCall.setStopPointRef(stopPointRef("stopA"));
+        aimedArrivalOverExpectedDepartureCall.setAimedArrivalTime(time(30, 8, 0));
+        aimedArrivalOverExpectedDepartureCall.setExpectedDepartureTime(time(30, 8, 20));
+
+        EstimatedVehicleJourney journey = new EstimatedVehicleJourney();
+        journey.setFramedVehicleJourneyRef(framedRef(VJ_ID));
+        journey.setRecordedCalls(new EstimatedVehicleJourney.RecordedCalls());
+        journey.getRecordedCalls().getRecordedCalls().add(recordedCall);
+        journey.setEstimatedCalls(new EstimatedVehicleJourney.EstimatedCalls());
+        journey.getEstimatedCalls().getEstimatedCalls()
+                .addAll(List.of(aimedDepartureCall, expectedDepartureCall, aimedArrivalOverExpectedDepartureCall));
+
+        EstimatedVersionFrameStructure frame = new EstimatedVersionFrameStructure();
+        frame.getEstimatedVehicleJourneies().add(journey);
+        EstimatedTimetableDeliveryStructure delivery = new EstimatedTimetableDeliveryStructure();
+        delivery.getEstimatedJourneyVersionFrames().add(frame);
+        Siri siri = siri();
+        siri.getServiceDelivery().getEstimatedTimetableDeliveries().add(delivery);
+
+        processor.process(siri);
+
+        assertThat(recordedCall.getAimedDepartureTime()).isEqualTo(time(30, 8, 21));
+        assertThat(aimedDepartureCall.getAimedDepartureTime()).isEqualTo(time(30, 8, 21));
+        assertThat(expectedDepartureCall.getAimedDepartureTime()).isEqualTo(time(30, 8, 21));
+        assertThat(aimedArrivalOverExpectedDepartureCall.getAimedDepartureTime()).isEqualTo(time(30, 8, 1));
+    }
+
+    @Test
     void toZonedDateTimeHandlesInvalidValues() {
         assertThat(UpdateAimedDepartureTimeFromTheoreticalProcessor.toZonedDateTime("20261130", "bad", ZONE)).isEmpty();
         assertThat(UpdateAimedDepartureTimeFromTheoreticalProcessor.toZonedDateTime("bad", "080000", ZONE)).isEmpty();
@@ -258,7 +368,6 @@ class UpdateAimedDepartureTimeFromTheoreticalProcessorTest {
         MonitoredCallStructure call = new MonitoredCallStructure();
         call.setStopPointRef(stopPointRef(stopId));
         call.setAimedArrivalTime(aimedArrival);
-        call.setAimedDepartureTime(INITIAL_AIMED_DEPARTURE);
         return call;
     }
 

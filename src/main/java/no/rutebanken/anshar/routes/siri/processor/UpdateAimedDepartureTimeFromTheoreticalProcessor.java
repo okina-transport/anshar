@@ -34,8 +34,9 @@ import java.util.stream.Stream;
  * <ul>
  *     <li>vehicle journey and stop ids are tried as received, then without the input prefix/suffix, then without
  *     the output prefix/suffix of the dataset IdProcessingParameters. The stop may match the stop or the parent stop</li>
- *     <li>when the call has an arrival time (aimed, else expected, else actual), the row whose theoretical time is
- *     the closest to it is chosen (several dates, stop served twice)</li>
+ *     <li>when the call has a reference time (first non null of aimed departure, aimed arrival, expected departure,
+ *     expected arrival, then actual arrival for SM/VM/ET recorded calls), the row whose theoretical time is the
+ *     closest to it is chosen (several dates, stop served twice)</li>
  *     <li>otherwise the row matching vehicle journey and stop is used; if several remain (several dates),
  *     the one closest to now</li>
  * </ul>
@@ -140,7 +141,7 @@ public class UpdateAimedDepartureTimeFromTheoreticalProcessor extends ValueAdapt
         updateAimedDepartureTime(
                 journey.getFramedVehicleJourneyRef().getDatedVehicleJourneyRef(),
                 stopId,
-                firstNonNull(call.getAimedArrivalTime(), call.getExpectedArrivalTime(), call.getActualArrivalTime()),
+                firstNonNull(call.getAimedDepartureTime(), call.getAimedArrivalTime(), call.getExpectedDepartureTime(), call.getExpectedArrivalTime(), call.getActualArrivalTime()),
                 call::setAimedDepartureTime,
                 idCandidates);
     }
@@ -186,7 +187,7 @@ public class UpdateAimedDepartureTimeFromTheoreticalProcessor extends ValueAdapt
                 updateAimedDepartureTime(
                         vehicleJourneyRef,
                         call.getStopPointRef() != null ? call.getStopPointRef().getValue() : null,
-                        firstNonNull(call.getAimedArrivalTime(), call.getExpectedArrivalTime(), call.getActualArrivalTime()),
+                        firstNonNull(call.getAimedDepartureTime(), call.getAimedArrivalTime(), call.getExpectedDepartureTime(), call.getExpectedArrivalTime(), call.getActualArrivalTime()),
                         call::setAimedDepartureTime,
                         idCandidates);
             }
@@ -197,7 +198,8 @@ public class UpdateAimedDepartureTimeFromTheoreticalProcessor extends ValueAdapt
                 updateAimedDepartureTime(
                         vehicleJourneyRef,
                         call.getStopPointRef() != null ? call.getStopPointRef().getValue() : null,
-                        firstNonNull(call.getAimedArrivalTime(), call.getExpectedArrivalTime()),
+                        firstNonNull(call.getAimedDepartureTime(), call.getAimedArrivalTime(),
+                                call.getExpectedDepartureTime(), call.getExpectedArrivalTime()),
                         call::setAimedDepartureTime,
                         idCandidates);
             }
