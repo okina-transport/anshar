@@ -2,6 +2,7 @@ package no.rutebanken.anshar.routes.external;
 
 import jakarta.xml.bind.JAXBException;
 import no.rutebanken.anshar.data.DiscoveryCache;
+import no.rutebanken.anshar.data.SmDataOrigin;
 import no.rutebanken.anshar.metrics.PrometheusMetricsService;
 import no.rutebanken.anshar.routes.health.HealthManager;
 import no.rutebanken.anshar.routes.siri.converter.SxInboundData;
@@ -81,7 +82,8 @@ public class ExternalDataHandler {
             List<MonitoredStopVisit> stopVisitToIngest = collectStopVisits(siri);
             metrics.registerIncomingDataFromExternalSource(SiriDataType.STOP_MONITORING, datasetId, stopVisitToIngest.size());
 
-            stopMonitoringInbound.ingestStopVisit(smSub, siri, inboundTime);
+            SmDataOrigin origin = SmDataOrigin.fromHeader(e.getIn().getHeader(SmDataOrigin.HEADER_NAME));
+            stopMonitoringInbound.ingestStopVisit(smSub, siri, inboundTime, origin);
         } catch (JAXBException | XMLStreamException jaxbException) {
             logger.error("Error while unmarshalling siri message from external", e);
         }
