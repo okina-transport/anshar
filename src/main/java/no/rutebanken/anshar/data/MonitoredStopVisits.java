@@ -437,12 +437,14 @@ public class MonitoredStopVisits extends SiriRepository<MonitoredStopVisit> {
 
                         existing = currentHazelcastCache.get(key);
 
+                        // a non-monitored visit (theoretical data) never replaces a monitored one (real time)
                         // if new visit's monitored status != old visit's status => update must be made
                         // else, a look on checksum is made
-                        updated =
-                                StopMonitoringUtils.isMonitored(existing)
-                                        != StopMonitoringUtils.isMonitored(monitoredStopVisit)
-                                        || !existingChecksum.equals(currentChecksum);
+                        boolean realtimeReplacedByTheoretical = StopMonitoringUtils.isMonitored(existing)
+                                && !StopMonitoringUtils.isMonitored(monitoredStopVisit);
+                        updated = !realtimeReplacedByTheoretical
+                                && (StopMonitoringUtils.isMonitored(existing) != StopMonitoringUtils.isMonitored(monitoredStopVisit)
+                                        || !existingChecksum.equals(currentChecksum));
                     } else {
                         //Does not exist
                         updated = true;
