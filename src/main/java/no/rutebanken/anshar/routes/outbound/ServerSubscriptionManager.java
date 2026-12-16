@@ -968,7 +968,7 @@ public class ServerSubscriptionManager {
 
     private int getSeconds(Duration changeBeforeUpdates) {
         if (changeBeforeUpdates != null) {
-            return changeBeforeUpdates.getSeconds();
+            return (int) TimeUnit.MILLISECONDS.toSeconds(changeBeforeUpdates.getTimeInMillis(new Date(0)));
         }
         return 0;
     }
