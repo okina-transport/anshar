@@ -19,6 +19,7 @@ import no.rutebanken.anshar.routes.external.ExternalDataHandler;
 import no.rutebanken.anshar.routes.outbound.FullDeliveryHandler;
 import no.rutebanken.anshar.routes.outbound.ServerSubscriptionManager;
 import no.rutebanken.anshar.routes.siri.handlers.SiriHandler;
+import no.rutebanken.anshar.routes.siri.theoretical.ThSmJobEvent;
 import no.rutebanken.anshar.routes.siri.transformer.SiriJsonTransformer;
 import no.rutebanken.anshar.routes.siri.transformer.SiriValueTransformer;
 import no.rutebanken.anshar.routes.siri.transformer.ValueAdapter;
@@ -84,6 +85,9 @@ public class MessagingRoute extends RestRouteBuilder {
 
     @Value("${anshar.external.et.queue}")
     private String externalETQueue;
+
+    @Value("${anshar.job.event.queue:JobEventQueue}")
+    private String jobEventQueue;
 
     @Value("${anshar.internal.gtfsrt.stop.monitoring}")
     private String internalGtfsrtSMQueue;
@@ -675,6 +679,13 @@ public class MessagingRoute extends RestRouteBuilder {
                 .marshal(SiriDataFormatHelper.getSiriJaxbDataformat())
                 .setExchangePattern(ExchangePattern.InOnly)
                 .to(externalSiriSMQueue)
+        ;
+
+        // TH SM integration JobEvents, consumed by Nabu
+        from(ThSmJobEvent.SEND_JOB_EVENT_ROUTE)
+                .setExchangePattern(ExchangePattern.InOnly)
+                .to(messageQueueCamelRoutePrefix + jobEventQueue)
+                .routeId("send.th.sm.job.event")
         ;
     }
 
