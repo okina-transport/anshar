@@ -468,6 +468,11 @@
                                 <xsl:element name="siri:MessageIdentifier">
                                     <xsl:value-of select="siri:MessageIdentifier"/>
                                 </xsl:element>
+                                <xsl:if test="siri:PreviewInterval != ''">
+                                    <xsl:element name="siri:PreviewInterval">
+                                        <xsl:value-of select="siri:PreviewInterval"/>
+                                    </xsl:element>
+                                </xsl:if>
                                 <xsl:if test="siri:LineRef != ''">
                                     <xsl:element name="siri:LineRef">
                                         <xsl:value-of select="siri:LineRef"/>
