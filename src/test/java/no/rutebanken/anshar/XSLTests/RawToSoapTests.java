@@ -37,13 +37,17 @@ import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.regex.Pattern;
 
 class RawToSoapTests extends SpringBootBaseTest {
 
-    private final Source xslDoc = new StreamSource("src/main/resources/xsl/siri_raw_soap.xsl");
+    private static final String SIRI_NAMESPACE = "http://www.siri.org.uk/siri";
+
+    private final Source xslDoc =new StreamSource("src/main/resources/xsl/siri_raw_soap.xsl");
 
     @Test
     void stopPointsDiscoveryTest() throws IOException, TransformerException, ParserConfigurationException, SAXException {
@@ -78,7 +82,75 @@ class RawToSoapTests extends SpringBootBaseTest {
     }
 
     @Test
-    void subscriptionRefTest() throws JAXBException, FileNotFoundException, TransformerException {
+    void stopMonitoringRequestKeepsPreviewIntervalTest() throws Exception {
+        String rawRequest = """
+                <Siri version="2.0" xmlns="http://www.siri.org.uk/siri">
+                    <ServiceRequest>
+                        <RequestTimestamp>2026-12-21T16:24:00.521932635+01:00</RequestTimestamp>
+                        <RequestorRef>TESTREQ</RequestorRef>
+                        <MessageIdentifier>65ac592a-3924-4c76-81a6-053726b97622</MessageIdentifier>
+                        <StopMonitoringRequest version="2.0">
+                            <RequestTimestamp>2026-12-21T16:24:00.521951753+01:00</RequestTimestamp>
+                            <MessageIdentifier>65ac592a-3924-4c76-81a6-053726b97622</MessageIdentifier>
+                            <PreviewInterval>PT3H</PreviewInterval>
+                            <MonitoringRef>SIRI_IDELIS:StopPoint:BP:PDAMER_O:LOC</MonitoringRef>
+                        </StopMonitoringRequest>
+                    </ServiceRequest>
+                </Siri>
+                """;
+
+        String soapBody = CustomSiriXml.rawToSoap(rawRequest);
+
+        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+        factory.setNamespaceAware(true);
+        Document document = factory.newDocumentBuilder().parse(new ByteArrayInputStream(soapBody.getBytes(StandardCharsets.UTF_8)));
+
+        NodeList requests = document.getElementsByTagNameNS("", "Request");
+        Assertions.assertEquals(1, requests.getLength(), "SOAP Request element is missing");
+        Node request = requests.item(0);
+
+        NodeList previewIntervals = document.getElementsByTagNameNS(SIRI_NAMESPACE, "PreviewInterval");
+        Assertions.assertEquals(1, previewIntervals.getLength(), "PreviewInterval is missing from the SOAP request");
+        Node previewInterval = previewIntervals.item(0);
+        Assertions.assertEquals("PT3H", previewInterval.getTextContent());
+        Assertions.assertSame(request, previewInterval.getParentNode(), "PreviewInterval must be a child of the SOAP Request element");
+
+        // SIRI XSD order: RequestTimestamp, MessageIdentifier, PreviewInterval, MonitoringRef
+        List<String> childNames = new ArrayList<>();
+        NodeList children = request.getChildNodes();
+        for (int i = 0; i < children.getLength(); i++) {
+            if (children.item(i).getNodeType() == Node.ELEMENT_NODE) {
+                childNames.add(children.item(i).getLocalName());
+            }
+        }
+        Assertions.assertEquals(List.of("RequestTimestamp", "MessageIdentifier", "PreviewInterval", "MonitoringRef"), childNames);
+    }
+
+    @Test
+    void stopMonitoringRequestWithoutPreviewIntervalTest() throws Exception {
+        String rawRequest = """
+                <Siri version="2.0" xmlns="http://www.siri.org.uk/siri">
+                    <ServiceRequest>
+                        <RequestTimestamp>2026-12-21T16:24:00+01:00</RequestTimestamp>
+                        <RequestorRef>TESTREQ</RequestorRef>
+                        <MessageIdentifier>msg-1</MessageIdentifier>
+                        <StopMonitoringRequest version="2.0">
+                            <RequestTimestamp>2026-12-21T16:24:00+01:00</RequestTimestamp>
+                            <MessageIdentifier>msg-1</MessageIdentifier>
+                            <MonitoringRef>STOP_1</MonitoringRef>
+                        </StopMonitoringRequest>
+                    </ServiceRequest>
+                </Siri>
+                """;
+
+        String soapBody = CustomSiriXml.rawToSoap(rawRequest);
+
+        Assertions.assertFalse(soapBody.contains("PreviewInterval"), "No empty PreviewInterval must be generated");
+        Assertions.assertTrue(soapBody.contains("STOP_1"));
+    }
+
+    @Test
+    void subscriptionRefTest()throws JAXBException, FileNotFoundException, TransformerException {
         SubscriptionSetup subscription = new SubscriptionSetup();
         subscription.setVersion("2.0");
         subscription.setRequestorRef("TESTREQ");
