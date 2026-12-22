@@ -507,6 +507,8 @@ public class SiriHelper {
         if (requestMessageRef != null) {
             requestMessageRefValue = requestMessageRef.getValue();
         }
+        String subscriptionRef = resolveSubscriptionRef(payload.getServiceDelivery(), subscriptionId);
+
         if (CollectionUtils.isNotEmpty(payload.getServiceDelivery().getSituationExchangeDeliveries())) {
 
             List<PtSituationElement> situationElementList = payload.getServiceDelivery()
@@ -517,7 +519,7 @@ public class SiriHelper {
             List<List> sxList = splitList(situationElementList, maximumSizePerDelivery);
 
             for (List<PtSituationElement> list : sxList) {
-                siriList.add(siriObjectFactory.createSXServiceDelivery(list, payload.getServiceDelivery().getProducerRef().getValue(), requestMessageRef != null ? requestMessageRefValue : null));
+                siriList.add(siriObjectFactory.createSXServiceDelivery(list, subscriptionRef, requestMessageRefValue));
             }
 
         } else if (CollectionUtils.isNotEmpty(payload.getServiceDelivery().getVehicleMonitoringDeliveries())) {
@@ -529,7 +531,7 @@ public class SiriHelper {
             List<List> vmList = splitList(vehicleActivities, maximumSizePerDelivery);
 
             for (List<VehicleActivityStructure> list : vmList) {
-                siriList.add(siriObjectFactory.createVMServiceDelivery(list, payload.getServiceDelivery().getProducerRef().getValue(), requestMessageRefValue));
+                siriList.add(siriObjectFactory.createVMServiceDelivery(list, subscriptionRef, requestMessageRefValue));
             }
 
         } else if (CollectionUtils.isNotEmpty(payload.getServiceDelivery().getEstimatedTimetableDeliveries())) {
@@ -542,7 +544,7 @@ public class SiriHelper {
             List<List> etList = splitList(timetables, maximumSizePerDelivery);
 
             for (List<EstimatedVehicleJourney> list : etList) {
-                siriList.add(siriObjectFactory.createETServiceDelivery(list, subscriptionId, requestMessageRefValue));
+                siriList.add(siriObjectFactory.createETServiceDelivery(list, subscriptionRef, requestMessageRefValue));
             }
 
         } else if (CollectionUtils.isNotEmpty(payload.getServiceDelivery().getStopMonitoringDeliveries())) {
@@ -555,7 +557,7 @@ public class SiriHelper {
                 List<List> etList = splitList(monitoredStopVisits, maximumSizePerDelivery);
 
                 for (List<MonitoredStopVisit> list : etList) {
-                    siriList.add(siriObjectFactory.createSMServiceDelivery(list, subscriptionId, requestMessageRefValue));
+                    siriList.add(siriObjectFactory.createSMServiceDelivery(list, subscriptionRef, requestMessageRefValue));
                 }
             }
 
@@ -567,7 +569,7 @@ public class SiriHelper {
             if (!cancellations.isEmpty()) {
                 List<List> cancellationList = splitList(cancellations, maximumSizePerDelivery);
                 for (List<MonitoredStopVisit> list : cancellationList) {
-                    siriList.add(siriObjectFactory.createSMServiceDelivery(list, payload.getServiceDelivery().getProducerRef().getValue(), requestMessageRefValue));
+                    siriList.add(siriObjectFactory.createSMServiceDelivery(list, subscriptionRef, requestMessageRefValue));
                 }
             }
 
@@ -580,7 +582,7 @@ public class SiriHelper {
             List<List> gmList = splitList(generalMsgList, maximumSizePerDelivery);
 
             for (List<GeneralMessage> list : gmList) {
-                siriList.add(siriObjectFactory.createGMServiceDelivery(list, payload.getServiceDelivery().getProducerRef().getValue(), requestMessageRefValue));
+                siriList.add(siriObjectFactory.createGMServiceDelivery(list, subscriptionRef, requestMessageRefValue));
             }
 
             // GM cancellations
@@ -591,7 +593,7 @@ public class SiriHelper {
             List<List> gmCancellationList = splitList(gmCancellationsList, maximumSizePerDelivery);
 
             for (List<GeneralMessageCancellation> list : gmCancellationList) {
-                siriList.add(siriObjectFactory.createGMServiceDelivery(list, payload.getServiceDelivery().getProducerRef().getValue(), requestMessageRefValue));
+                siriList.add(siriObjectFactory.createGMServiceDelivery(list, subscriptionRef, requestMessageRefValue));
             }
 
 
@@ -604,12 +606,22 @@ public class SiriHelper {
             List<List> fmList = splitList(facilityConditionsList, maximumSizePerDelivery);
 
             for (List<FacilityConditionStructure> list : fmList) {
-                siriList.add(siriObjectFactory.createFMServiceDelivery(list, payload.getServiceDelivery().getProducerRef().getValue(), payload.getServiceDelivery().getProducerRef().getValue()));
+                siriList.add(siriObjectFactory.createFMServiceDelivery(list, subscriptionRef, requestMessageRefValue));
             }
 
         }
 
         return siriList;
+    }
+
+    /**
+     * @return the subscription id, or the ProducerRef of the delivery when there is no subscription (SX sent to Kafka)
+     */
+    private static String resolveSubscriptionRef(ServiceDelivery serviceDelivery, String subscriptionId) {
+        if (subscriptionId != null) {
+            return subscriptionId;
+        }
+        return serviceDelivery.getProducerRef() != null ? serviceDelivery.getProducerRef().getValue() : null;
     }
 
     private List<List> splitList(List fullList, int maximumSizePerDelivery) {
