@@ -487,11 +487,6 @@ public class SubscriptionSetup implements Serializable {
         this.durationOfSubscription = Duration.ofHours(hours);
     }
 
-    public void setDurationOfSubscriptionMinutes(int minutes) {
-        this.durationOfSubscription = Duration.ofMinutes(minutes);
-    }
-
-
     public String getBaseRouteId() {
         String customServiceType = serviceType != null ? serviceType.name() : "emptyServiceType";
         String customSubscriptionMode = subscriptionMode != null ? subscriptionMode.name() : "emptySubscriptionMode";

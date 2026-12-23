@@ -1,13 +1,11 @@
 package no.rutebanken.anshar.ishtar.synchronize;
 
 import lombok.extern.slf4j.Slf4j;
-import no.rutebanken.anshar.api.SiriApi;
 import no.rutebanken.anshar.config.DiscoverySubscription;
 import no.rutebanken.anshar.config.IdProcessingParameters;
 import no.rutebanken.anshar.config.TokenService;
 import no.rutebanken.anshar.ishtar.converter.*;
 import no.rutebanken.anshar.ishtar.model.IdProcessingParameterDto;
-import no.rutebanken.anshar.ishtar.model.SiriApiDto;
 import no.rutebanken.anshar.ishtar.model.SubscriptionDto;
 import no.rutebanken.anshar.routes.mapping.OutputExternalIdsService;
 import no.rutebanken.anshar.subscription.DiscoverySubscriptionCreator;
@@ -36,7 +34,6 @@ import java.util.stream.Collectors;
 @Slf4j
 public class IshtarSynchronizeProcessor implements Processor {
 
-    private static final String GET_ALL_SIRI_APIS_URI = "/siri-apis/all";
     private static final String GET_ALL_ID_PROCESSING_PARAMETERS_URI = "/id-processing-parameters/all";
     private static final String GET_ALL_SUBSCRIPTIONS_URI = "/subscriptions/all";
 
@@ -46,7 +43,6 @@ public class IshtarSynchronizeProcessor implements Processor {
 
     private final WebClient webClient;
 
-    private final SiriApiDtoConverter siriApiDtoConverter;
     private final IdProcessingParameterDtoConverter idProcessingParameterDtoConverter;
     private final SubscriptionDtoToDiscoverySubscriptionConverter toDiscoverySubscriptionConverter;
     private final SubscriptionDtoToSubscriptionSetupConverter toSubscriptionSetupConverter;
@@ -64,7 +60,6 @@ public class IshtarSynchronizeProcessor implements Processor {
         this.discoverySubscriptionCreator = discoverySubscriptionCreator;
         this.subscriptionInitializer = subscriptionInitializer;
         this.webClient = WebClient.builder().baseUrl(ishtarUrl.toString()).defaultHeader(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE).build();
-        this.siriApiDtoConverter = new SiriApiDtoConverter();
         this.idProcessingParameterDtoConverter = new IdProcessingParameterDtoConverter();
         this.toDiscoverySubscriptionConverter = new SubscriptionDtoToDiscoverySubscriptionConverter();
         this.toSubscriptionSetupConverter = toSubscriptionSetupConverter;
@@ -75,7 +70,6 @@ public class IshtarSynchronizeProcessor implements Processor {
     @Override
     public void process(Exchange exchange) throws Exception {
         getIdProcessingParameters();
-        getSiriAPIData();
         getSubscriptions();
     }
 
@@ -175,39 +169,6 @@ public class IshtarSynchronizeProcessor implements Processor {
             log.debug("Error during IdProcessing synchronization", e);
         } catch (Exception e) {
             log.error("--> ISHTAR : error during IdProcessing synchronization (SHOULD BE FIXED BY DEVS)", e);
-        }
-    }
-
-    private void getSiriAPIData() {
-        try {
-            log.info("--> ISHTAR : get Siri API(s)");
-            List<SiriApiDto> siriApiDtos =
-                    ListUtils.emptyIfNull(getWebClient(GET_ALL_SIRI_APIS_URI).retrieve().bodyToFlux(SiriApiDto.class).collectList().block());
-            log.info("<-- ISHTAR : retrieved {} Siri API(s)", siriApiDtos.size());
-            List<SiriApi> siriApis = siriApiDtos.stream().map(siriApiDtoConverter::convert).collect(Collectors.toList());
-
-            Map<Boolean, List<SiriApi>> validationMap = siriApis.stream()
-                    .collect(Collectors.partitioningBy(SiriApi::getValidated));
-
-            if (validationMap.containsKey(false) && !validationMap.get(false).isEmpty()) {
-                for (SiriApi unValidatedApi : validationMap.get(false)) {
-                    log.info("Unvalidated Siri API : " + unValidatedApi.getDatasetId() + " - " + unValidatedApi.getUrl());
-                }
-            }
-
-            if (!validationMap.containsKey(true) || validationMap.get(true).isEmpty()) {
-                log.info("No validated Siri APIs ");
-                return;
-            }
-
-            log.info("Before merge {} Siri API(s) in cache", subscriptionConfig.getSiriApis().size());
-            subscriptionConfig.mergeSiriApis(validationMap.get(true));
-            log.info("After merge {} Siri API(s) in cache", subscriptionConfig.getSiriApis().size());
-        } catch (WebClientException e) {
-            log.error("--> ISHTAR : error during Siri API synchronization : {}", e.getMessage());
-            log.debug("Error during Siri API synchronization", e);
-        } catch (Exception e) {
-            log.error("--> ISHTAR : error during Siri API synchronization (SHOULD BE FIXED BY DEVS)", e);
         }
     }
 

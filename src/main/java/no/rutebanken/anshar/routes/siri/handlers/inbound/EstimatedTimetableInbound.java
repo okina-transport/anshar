@@ -16,7 +16,6 @@ import uk.org.siri.siri21.EstimatedVehicleJourney;
 import uk.org.siri.siri21.Siri;
 
 import java.util.*;
-import java.util.stream.Collectors;
 
 import static no.rutebanken.anshar.routes.siri.transformer.impl.OutboundIdAdapter.getOriginalId;
 
@@ -36,45 +35,6 @@ public class EstimatedTimetableInbound {
 
     @Autowired
     private SubscriptionManager subscriptionManager;
-
-    public boolean ingestEstimatedTimetableFromApi(SiriDataType dataFormat, String dataSetId, Siri incoming, List<SubscriptionSetup> subscriptionSetupList, Long inboundTime) {
-        List<EstimatedTimetableDeliveryStructure> estimatedTimetableDeliveries = incoming.getServiceDelivery().getEstimatedTimetableDeliveries();
-        logger.info("Got ET-delivery: Subscription {}", subscriptionSetupList);
-
-        List<EstimatedVehicleJourney> addedOrUpdated = new ArrayList<>();
-        if (estimatedTimetableDeliveries != null) {
-            estimatedTimetableDeliveries.forEach(et -> {
-                        if (et != null) {
-                            if (et.isStatus() != null && !et.isStatus()) {
-                                logger.info(utils.getErrorContents(et.getErrorCondition()));
-                            } else {
-                                if (et.getEstimatedJourneyVersionFrames() != null) {
-                                    et.getEstimatedJourneyVersionFrames().forEach(versionFrame -> {
-                                        if (versionFrame != null && versionFrame.getEstimatedVehicleJourneies() != null) {
-                                            addedOrUpdated.addAll(
-                                                    estimatedTimetables.addAll(dataSetId, versionFrame.getEstimatedVehicleJourneies())
-                                            );
-                                        }
-                                    });
-                                }
-                            }
-                        }
-                    }
-            );
-        }
-
-        serverSubscriptionManager.pushUpdatesAsync(dataFormat, addedOrUpdated, dataSetId, inboundTime);
-
-        for (SubscriptionSetup subscriptionSetup : subscriptionSetupList) {
-            List<EstimatedVehicleJourney> addedOrUpdatedBySubscription = addedOrUpdated
-                    .stream()
-                    .filter(estimatedVehicleJourney -> subscriptionSetup.getLineRefValues().contains(estimatedVehicleJourney.getLineRef().getValue()))
-                    .collect(Collectors.toList());
-            subscriptionManager.incrementObjectCounter(subscriptionSetup, addedOrUpdatedBySubscription.size());
-//                        logger.info("Active ET-elements: {}, current delivery: {}, {}", estimatedTimetables.getSize(), addedOrUpdatedBySubscription.size(), subscriptionSetup);
-        }
-        return !addedOrUpdated.isEmpty();
-    }
 
     public Map<String, List<EstimatedVehicleJourney>> splitEstimatedTimetablesByCodespace(List<EstimatedVehicleJourney> estimatedVehicleJourneys) {
         Map<String, List<EstimatedVehicleJourney>> result = new HashMap<>();

@@ -36,7 +36,6 @@ import no.rutebanken.anshar.routes.siri.processor.GmFilterPublishingActionPostPr
 import no.rutebanken.anshar.routes.siri.processor.GmSIVSicAQuayPostProcessor;
 import no.rutebanken.anshar.routes.siri.transformer.SiriValueTransformer;
 import no.rutebanken.anshar.routes.siri.transformer.ValueAdapter;
-import no.rutebanken.anshar.routes.validation.SiriXmlValidator;
 import no.rutebanken.anshar.subscription.SiriDataType;
 import no.rutebanken.anshar.subscription.SubscriptionConfig;
 import no.rutebanken.anshar.subscription.SubscriptionManager;
@@ -106,9 +105,6 @@ public class SiriHandler {
 
     @Autowired
     private HealthManager healthManager;
-
-    @Autowired
-    private SiriXmlValidator siriXmlValidator;
 
     @Autowired
     private PrometheusMetricsService metrics;
@@ -815,79 +811,4 @@ public class SiriHandler {
         }
     }
 
-    /**
-     * Handling incoming requests from external servers
-     *
-     * @param subscriptionIds
-     * @param xml
-     * @param dataFormat
-     * @param dataSetId
-     * @throws XMLStreamException
-     */
-    public void processSiriClientRequestFromApis(List<String> subscriptionIds, InputStream xml, SiriDataType dataFormat, String dataSetId) throws XMLStreamException {
-        List<SubscriptionSetup> subscriptionSetupList = subscriptionManager.getAll(subscriptionIds);
-
-        if (subscriptionSetupList.isEmpty()) {
-            logger.debug("ServiceDelivery for invalid subscriptionIds [{}] ignored.", subscriptionIds);
-        } else {
-            int receivedBytes;
-            try {
-                receivedBytes = xml.available();
-            } catch (IOException e) {
-                receivedBytes = 0;
-            }
-            Long inboundTime = System.currentTimeMillis();
-
-            Siri originalInput = siriXmlValidator.parseXmlWithSubscriptionSetupList(subscriptionSetupList, xml);
-
-            List<ValueAdapter> subscriptionSetupListMappingAdapters = subscriptionSetupList.stream().flatMap(subscriptionSetup -> subscriptionSetup.getMappingAdapters().stream()).collect(Collectors.toList());
-
-            Siri incoming = SiriValueTransformer.transform(originalInput, subscriptionSetupListMappingAdapters);
-
-            if (incoming.getServiceDelivery() == null) {
-                try {
-                    logger.info("Unsupported SIRI-request:" + SiriXml.toXml(incoming));
-                } catch (JAXBException e) {
-                    //Ignore
-                }
-            } else {
-                boolean deliveryContainsData = false;
-                healthManager.dataReceived();
-
-                // used to store the object concerned by the incoming message (stop reference, line reference,etc)
-                String monitoredRef = null;
-
-                if (dataFormat.equals(SiriDataType.SITUATION_EXCHANGE)) {
-                    deliveryContainsData = situationExchangeInbound.ingestSituationExchangeFromApi(dataFormat, dataSetId, incoming, subscriptionSetupList, inboundTime);
-                }
-                if (dataFormat.equals(SiriDataType.ESTIMATED_TIMETABLE)) {
-                    deliveryContainsData = estimatedTimetableInbound.ingestEstimatedTimetableFromApi(dataFormat, dataSetId, incoming, subscriptionSetupList, inboundTime);
-                }
-                if (dataFormat.equals(SiriDataType.STOP_MONITORING)) {
-                    monitoredRef = utils.getStopRefs(incoming);
-                    deliveryContainsData = stopMonitoringInbound.ingestStopVisitFromApi(dataFormat, dataSetId, incoming, subscriptionSetupList, inboundTime);
-                }
-                if (dataFormat.equals(SiriDataType.VEHICLE_MONITORING)) {
-                    monitoredRef = vehicleMonitoringInbound.getVehicleRefs(incoming);
-                    deliveryContainsData = vehicleMonitoringInbound.ingestVehicleMonitoringFromApi(dataFormat, dataSetId, incoming, subscriptionSetupList, inboundTime);
-                }
-                if (dataFormat.equals(SiriDataType.GENERAL_MESSAGE)) {
-                    monitoredRef = utils.getStopRefs(incoming);
-                    deliveryContainsData = generalMessageInbound.ingestGeneralMessageFromApi(dataFormat, dataSetId, incoming, subscriptionSetupList, inboundTime);
-                }
-                if (dataFormat.equals(SiriDataType.FACILITY_MONITORING)) {
-                    monitoredRef = utils.getStopRefs(incoming);
-                    deliveryContainsData = facilityMonitoringInbound.ingestFacilityFromApi(dataFormat, dataSetId, incoming, subscriptionSetupList, inboundTime);
-                }
-
-                for (SubscriptionSetup subscriptionSetup : subscriptionSetupList) {
-                    if (deliveryContainsData) {
-                        subscriptionManager.dataReceived(subscriptionSetup.getSubscriptionId(), receivedBytes, monitoredRef, false);
-                    } else {
-                        subscriptionManager.touchSubscription(subscriptionSetup.getSubscriptionId(), null, false);
-                    }
-                }
-            }
-        }
-    }
 }

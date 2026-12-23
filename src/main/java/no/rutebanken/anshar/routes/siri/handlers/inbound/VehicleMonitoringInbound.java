@@ -37,60 +37,12 @@ public class VehicleMonitoringInbound {
     @Autowired
     private SubscriptionManager subscriptionManager;
 
-    public boolean ingestVehicleMonitoringFromApi(SiriDataType dataFormat, String dataSetId, Siri incoming, List<SubscriptionSetup> subscriptionSetupList, Long inboundTime) {
-        logger.debug("Got VM-delivery: Subscription [{}] {}", subscriptionSetupList);
-
-        List<VehicleMonitoringDeliveryStructure> vehicleMonitoringDeliveries = incoming.getServiceDelivery().getVehicleMonitoringDeliveries();
-        List<VehicleActivityStructure> addedOrUpdated = new ArrayList<>();
-        if (vehicleMonitoringDeliveries != null) {
-            vehicleMonitoringDeliveries.forEach(vm -> {
-                        if (vm != null) {
-                            if (vm.isStatus() != null && !vm.isStatus() || vm.getErrorCondition() != null) {
-                                logger.info(utils.getErrorContents(vm.getErrorCondition()));
-                            } else {
-                                if (vm.getVehicleActivities() != null) {
-                                    addedOrUpdated.addAll(
-                                            vehicleActivities.addAll(dataSetId, vm.getVehicleActivities()));
-                                }
-                            }
-                        }
-                    }
-            );
-        }
-
-        serverSubscriptionManager.pushUpdatesAsync(dataFormat, addedOrUpdated, dataSetId, inboundTime);
-
-        for (SubscriptionSetup subscriptionSetup : subscriptionSetupList) {
-            List<VehicleActivityStructure> addedOrUpdatedBySubscription = addedOrUpdated
-                    .stream()
-                    .filter(vehicleActivityStructure -> vehicleActivityStructure.getVehicleMonitoringRef().getValue().equals(subscriptionSetup.getVehicleMonitoringRefValue()))
-                    .collect(Collectors.toList());
-            subscriptionManager.incrementObjectCounter(subscriptionSetup, addedOrUpdatedBySubscription.size());
-        }
-        return !addedOrUpdated.isEmpty();
-    }
-
     public Collection<VehicleActivityStructure> ingestVehicleActivities(String datasetId, List<VehicleActivityStructure> incomingVehicleActivities, Long inboundTime) {
         Collection<VehicleActivityStructure> result = vehicleActivities.addAll(datasetId, incomingVehicleActivities);
         if (CollectionUtils.isNotEmpty(result)) {
             serverSubscriptionManager.pushUpdatesAsync(SiriDataType.VEHICLE_MONITORING, new ArrayList<>(result), datasetId, inboundTime);
         }
         return result;
-    }
-
-    public String getVehicleRefs(Siri incomingData) {
-        List<VehicleMonitoringDeliveryStructure> vehicleMonitoringDeliveries = incomingData.getServiceDelivery().getVehicleMonitoringDeliveries();
-        List<String> vehicleRefs = new ArrayList<>();
-
-        for (VehicleMonitoringDeliveryStructure vehicleMonitoringDelivery : vehicleMonitoringDeliveries) {
-            for (VehicleActivityStructure vehicleActivity : vehicleMonitoringDelivery.getVehicleActivities()) {
-                vehicleRefs.add(vehicleActivity.getVehicleMonitoringRef().getValue());
-            }
-        }
-
-        return vehicleRefs.stream()
-                .distinct()
-                .collect(Collectors.joining(","));
     }
 
     public Map<String, List<VehicleActivityStructure>> splitVehicleMonitoringByCodespace(

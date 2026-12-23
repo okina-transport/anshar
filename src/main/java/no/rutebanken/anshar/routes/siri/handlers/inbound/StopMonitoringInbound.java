@@ -58,53 +58,6 @@ public class StopMonitoringInbound {
     @Autowired
     private AnsharConfiguration configuration;
 
-    public boolean ingestStopVisitFromApi(SiriDataType dataFormat, String dataSetId, Siri incoming, List<SubscriptionSetup> subscriptionSetupList, Long inboundTime) {
-        // logger.debug("Got SM-delivery: Subscription [{}] {}", subscriptionSetupList);
-        List<StopMonitoringDeliveryStructure> stopMonitoringDeliveries = incoming.getServiceDelivery().getStopMonitoringDeliveries();
-        List<MonitoredStopVisit> addedOrUpdated = new ArrayList<>();
-        if (stopMonitoringDeliveries != null) {
-            stopMonitoringDeliveries.forEach(sm -> {
-                        if (sm != null) {
-                            if (sm.isStatus() != null && !sm.isStatus() || utils.hasErrorData(sm.getErrorCondition())) {
-                                String errorContents = utils.getErrorContents(sm.getErrorCondition());
-                                if (StringUtils.isEmpty(errorContents) || errorContents.length() < 5) {
-                                    try {
-                                        logger.info("unable to find error content : " + CustomSiriXml.toXml(incoming));
-                                    } catch (JAXBException e) {
-                                        logger.error("Error while trying to parse xml", e);
-                                    }
-                                } else {
-                                    logger.info(errorContents);
-                                }
-                            } else {
-                                if (sm.getMonitoredStopVisits() != null) {
-                                    updateStopMonitoringItemIdentifier(sm.getMonitoredStopVisits());
-                                    applyImminentDepartureProximityText(sm.getMonitoredStopVisits());
-                                    addRealtimeStops(dataSetId, sm.getMonitoredStopVisits());
-                                    addedOrUpdated.addAll(
-                                            monitoredStopVisits.addAll(dataSetId, sm.getMonitoredStopVisits()));
-                                }
-                            }
-                        }
-                    }
-            );
-        }
-
-        serverSubscriptionManager.pushUpdatesAsync(dataFormat, addedOrUpdated, dataSetId, inboundTime);
-
-        for (SubscriptionSetup subscriptionSetup : subscriptionSetupList) {
-            List<MonitoredStopVisit> addedOrUpdatedBySubscription = addedOrUpdated
-                    .stream()
-                    .filter(monitoredStopVisit -> subscriptionSetup.getStopMonitoringRefValues().contains(monitoredStopVisit.getMonitoringRef().getValue()))
-                    .collect(Collectors.toList());
-            subscriptionManager.incrementObjectCounter(subscriptionSetup, addedOrUpdatedBySubscription.size());
-//                        logger.info("Active SM-elements: {}, current delivery: {}, {}", monitoredStopVisits.getSize(), addedOrUpdatedBySubscription.size(), subscriptionSetup);
-        }
-
-        return !addedOrUpdated.isEmpty();
-    }
-
-
     public Collection<MonitoredStopVisit> ingestStopVisits(String datasetId, List<MonitoredStopVisit> incomingMonitoredStopVisits) {
         return ingestStopVisits(datasetId, incomingMonitoredStopVisits, null);
     }
@@ -210,33 +163,4 @@ public class StopMonitoringInbound {
         metrics.recordDeltaTimes(SiriDataType.STOP_MONITORING, datasetId, deltaTimes);
     }
 
-    protected void updateStopMonitoringItemIdentifier(List<MonitoredStopVisit> monitoredStopVisits) {
-        if (CollectionUtils.isNotEmpty(monitoredStopVisits)) {
-            for (MonitoredStopVisit monitoredStopVisit : monitoredStopVisits) {
-                if (monitoredStopVisit != null) {
-                    String newItemIdentifier = computeStopMonitoringItemIdentifier(monitoredStopVisit);
-                    monitoredStopVisit.setItemIdentifier(newItemIdentifier);
-                }
-            }
-        }
-    }
-
-    private String computeStopMonitoringItemIdentifier(MonitoredStopVisit monitoredStopVisit) {
-        String existingItemIdentifier = monitoredStopVisit.getItemIdentifier();
-        String newItemIdentifier = "";
-        try {
-            String stopRef = StopMonitoringUtils.getMonitoringRef(monitoredStopVisit).orElse(null);
-            String lineRef = StopMonitoringUtils.getLineRef(monitoredStopVisit).orElse(null);
-            String vehicleJourneyRef = StopMonitoringUtils.getVehicleJourneyRef(monitoredStopVisit).orElse(null);
-            String aimedTime = StopMonitoringUtils.getAimedTimeAtStop(monitoredStopVisit).orElse(null);
-            Objects.requireNonNull(stopRef);
-            Objects.requireNonNull(lineRef);
-            Objects.requireNonNull(vehicleJourneyRef);
-            Objects.requireNonNull(aimedTime);
-            newItemIdentifier = stopRef + lineRef + vehicleJourneyRef + aimedTime;
-        } catch (Exception e) {
-            logger.error("Unable to compute new itemIdentifier from {}", monitoredStopVisit.getItemIdentifier());
-        }
-        return StringUtils.defaultIfEmpty(newItemIdentifier, existingItemIdentifier);
-    }
 }

@@ -25,7 +25,6 @@ import no.rutebanken.anshar.integration.SpringBootBaseTest;
 import no.rutebanken.anshar.routes.mapping.LineUpdaterService;
 import no.rutebanken.anshar.routes.mapping.OutputExternalIdsService;
 import no.rutebanken.anshar.routes.mapping.StopPlaceUpdaterService;
-import no.rutebanken.anshar.routes.siri.SiriApisRequestHandlerRoute;
 import no.rutebanken.anshar.routes.siri.handlers.OutboundIdMappingPolicy;
 import no.rutebanken.anshar.routes.siri.handlers.SiriHandler;
 import no.rutebanken.anshar.routes.siri.transformer.ApplicationContextHolder;
@@ -50,12 +49,14 @@ import uk.org.siri.siri21.*;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.InputStream;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.*;
+import java.util.zip.ZipInputStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -89,9 +90,6 @@ class SiriHandlerTest extends SpringBootBaseTest {
     private OutputExternalIdsService outputExternalIdsService;
 
     @Autowired
-    private SiriApisRequestHandlerRoute siriApisRequestHandlerRoute;
-
-    @Autowired
     private SubscriptionConfig subscriptionConfig;
 
     @Autowired
@@ -109,6 +107,27 @@ class SiriHandlerTest extends SpringBootBaseTest {
         facilityMonitoring.clearAll();
         SiriValueTransformer.clearCachedGettersForAdapter();
         subscriptionConfig.getIdProcessingParameters().clear();
+    }
+
+    /**
+     * Creates a subscription for the dataset and feeds it with the SIRI delivery contained in the zip file
+     */
+    private void ingestZippedSiri(SiriDataType dataType, File zipFile, String datasetId) throws Exception {
+        SubscriptionSetup subscription = new SubscriptionSetup();
+        subscription.setSubscriptionId(dataType + "_" + datasetId);
+        subscription.setVendor(subscription.getSubscriptionId());
+        subscription.setName(subscription.getSubscriptionId());
+        subscription.setDatasetId(datasetId);
+        subscription.setSubscriptionType(dataType);
+        subscription.setSubscriptionMode(SubscriptionSetup.SubscriptionMode.REQUEST_RESPONSE);
+        subscription.setActive(true);
+        subscriptionManager.addSubscription(subscription.getSubscriptionId(), subscription);
+
+        try (ZipInputStream zip = new ZipInputStream(new FileInputStream(zipFile))) {
+            zip.getNextEntry();
+            InputStream xml = new ByteArrayInputStream(zip.readAllBytes());
+            handler.handleIncomingSiri(IncomingSiriParameters.buildFromSubscription(subscription.getSubscriptionId(), xml));
+        }
     }
 
 
@@ -592,10 +611,10 @@ class SiriHandlerTest extends SpringBootBaseTest {
     void SM_idProducer_DatasetId() throws Exception {
         initStopPlaceMapper();
         File fileInject1 = new File("src/test/resources/siri-sm-test1.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-sm", fileInject1, fileInject1.getPath(), "TEST1");
+        ingestZippedSiri(SiriDataType.STOP_MONITORING, fileInject1, "TEST1");
 
         File fileInject2 = new File("src/test/resources/siri-sm-test2.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-sm", fileInject2, fileInject2.getPath(), "TEST2");
+        ingestZippedSiri(SiriDataType.STOP_MONITORING, fileInject2, "TEST2");
 
         assertFalse(stopVisits.getAll().isEmpty());
 
@@ -638,10 +657,10 @@ class SiriHandlerTest extends SpringBootBaseTest {
     void SM_idProducer_No_DatasetId() throws Exception {
         initStopPlaceMapper();
         File fileInject1 = new File("src/test/resources/siri-sm-test1.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-sm", fileInject1, fileInject1.getPath(), "TEST1");
+        ingestZippedSiri(SiriDataType.STOP_MONITORING, fileInject1, "TEST1");
 
         File fileInject2 = new File("src/test/resources/siri-sm-test2.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-sm", fileInject2, fileInject2.getPath(), "TEST2");
+        ingestZippedSiri(SiriDataType.STOP_MONITORING, fileInject2, "TEST2");
 
         assertFalse(stopVisits.getAll().isEmpty());
 
@@ -682,10 +701,10 @@ class SiriHandlerTest extends SpringBootBaseTest {
     void SM_IdProducer_UseOriginalId_False_No_DatasetId() throws Exception {
         initStopPlaceMapper();
         File fileInject1 = new File("src/test/resources/siri-sm-test1.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-sm", fileInject1, fileInject1.getPath(), "TEST1");
+        ingestZippedSiri(SiriDataType.STOP_MONITORING, fileInject1, "TEST1");
 
         File fileInject2 = new File("src/test/resources/siri-sm-test2.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-sm", fileInject2, fileInject2.getPath(), "TEST2");
+        ingestZippedSiri(SiriDataType.STOP_MONITORING, fileInject2, "TEST2");
 
         assertFalse(stopVisits.getAll().isEmpty());
 
@@ -726,10 +745,10 @@ class SiriHandlerTest extends SpringBootBaseTest {
     void SM_IdProducer_UseOriginalId_False_DatasetId() throws Exception {
         initStopPlaceMapper();
         File fileInject1 = new File("src/test/resources/siri-sm-test1.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-sm", fileInject1, fileInject1.getPath(), "TEST1");
+        ingestZippedSiri(SiriDataType.STOP_MONITORING, fileInject1, "TEST1");
 
         File fileInject2 = new File("src/test/resources/siri-sm-test2.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-sm", fileInject2, fileInject2.getPath(), "TEST2");
+        ingestZippedSiri(SiriDataType.STOP_MONITORING, fileInject2, "TEST2");
 
         assertFalse(stopVisits.getAll().isEmpty());
 
@@ -772,15 +791,15 @@ class SiriHandlerTest extends SpringBootBaseTest {
     void SM_No_Id_UseOriginalId_False_DatasetId() throws Exception {
         initStopPlaceMapper();
         File fileInject1 = new File("src/test/resources/siri-sm-test1.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-sm", fileInject1, fileInject1.getPath(), "TEST1");
+        ingestZippedSiri(SiriDataType.STOP_MONITORING, fileInject1, "TEST1");
 
         File fileInject2 = new File("src/test/resources/siri-sm-test2.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-sm", fileInject2, fileInject2.getPath(), "TEST2");
+        ingestZippedSiri(SiriDataType.STOP_MONITORING, fileInject2, "TEST2");
         File fileInject3 = new File("src/test/resources/siri-sm-test3.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-sm", fileInject3, fileInject1.getPath(), "TEST3");
+        ingestZippedSiri(SiriDataType.STOP_MONITORING, fileInject3, "TEST3");
 
         File fileInject4 = new File("src/test/resources/siri-sm-test4.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-sm", fileInject4, fileInject2.getPath(), "TEST4");
+        ingestZippedSiri(SiriDataType.STOP_MONITORING, fileInject4, "TEST4");
 
         assertFalse(stopVisits.getAll().isEmpty());
 
@@ -822,15 +841,15 @@ class SiriHandlerTest extends SpringBootBaseTest {
     void SM_No_Id_UseOriginalId_False_No_DatasetId() throws Exception {
         initStopPlaceMapper();
         File fileInject1 = new File("src/test/resources/siri-sm-test1.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-sm", fileInject1, fileInject1.getPath(), "TEST1");
+        ingestZippedSiri(SiriDataType.STOP_MONITORING, fileInject1, "TEST1");
 
         File fileInject2 = new File("src/test/resources/siri-sm-test2.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-sm", fileInject2, fileInject2.getPath(), "TEST2");
+        ingestZippedSiri(SiriDataType.STOP_MONITORING, fileInject2, "TEST2");
         File fileInject3 = new File("src/test/resources/siri-sm-test3.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-sm", fileInject3, fileInject1.getPath(), "TEST3");
+        ingestZippedSiri(SiriDataType.STOP_MONITORING, fileInject3, "TEST3");
 
         File fileInject4 = new File("src/test/resources/siri-sm-test4.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-sm", fileInject4, fileInject2.getPath(), "TEST4");
+        ingestZippedSiri(SiriDataType.STOP_MONITORING, fileInject4, "TEST4");
 
         assertFalse(stopVisits.getAll().isEmpty());
 
@@ -872,10 +891,10 @@ class SiriHandlerTest extends SpringBootBaseTest {
         SiriValueTransformer.clearCachedGettersForAdapter();
         initStopPlaceMapper();
         File fileInject1 = new File("src/test/resources/siri-et-test1.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-et", fileInject1, fileInject1.getPath(), "TEST1");
+        ingestZippedSiri(SiriDataType.ESTIMATED_TIMETABLE, fileInject1, "TEST1");
 
         File fileInject2 = new File("src/test/resources/siri-et-test2.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-et", fileInject2, fileInject2.getPath(), "TEST2");
+        ingestZippedSiri(SiriDataType.ESTIMATED_TIMETABLE, fileInject2, "TEST2");
 
         assertFalse(estimatedTimetables.getAll().isEmpty());
 
@@ -925,10 +944,10 @@ class SiriHandlerTest extends SpringBootBaseTest {
         resetIdProcessings();
         initStopPlaceMapper();
         File fileInject1 = new File("src/test/resources/siri-et-test1.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-et", fileInject1, fileInject1.getPath(), "TEST1");
+        ingestZippedSiri(SiriDataType.ESTIMATED_TIMETABLE, fileInject1, "TEST1");
 
         File fileInject2 = new File("src/test/resources/siri-et-test2.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-et", fileInject2, fileInject2.getPath(), "TEST2");
+        ingestZippedSiri(SiriDataType.ESTIMATED_TIMETABLE, fileInject2, "TEST2");
 
         assertFalse(estimatedTimetables.getAll().isEmpty());
 
@@ -977,10 +996,10 @@ class SiriHandlerTest extends SpringBootBaseTest {
     void ET_Id_No_DatasetId_UseOriginalId_True() throws Exception {
         initStopPlaceMapper();
         File fileInject1 = new File("src/test/resources/siri-et-test1.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-et", fileInject1, fileInject1.getPath(), "TEST1");
+        ingestZippedSiri(SiriDataType.ESTIMATED_TIMETABLE, fileInject1, "TEST1");
 
         File fileInject2 = new File("src/test/resources/siri-et-test2.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-et", fileInject2, fileInject2.getPath(), "TEST2");
+        ingestZippedSiri(SiriDataType.ESTIMATED_TIMETABLE, fileInject2, "TEST2");
 
         assertFalse(estimatedTimetables.getAll().isEmpty());
 
@@ -1025,10 +1044,10 @@ class SiriHandlerTest extends SpringBootBaseTest {
     void ET_Id_No_DatasetId_UseOriginalId_False() throws Exception {
         initStopPlaceMapper();
         File fileInject1 = new File("src/test/resources/siri-et-test1.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-et", fileInject1, fileInject1.getPath(), "TEST1");
+        ingestZippedSiri(SiriDataType.ESTIMATED_TIMETABLE, fileInject1, "TEST1");
 
         File fileInject2 = new File("src/test/resources/siri-et-test2.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-et", fileInject2, fileInject2.getPath(), "TEST2");
+        ingestZippedSiri(SiriDataType.ESTIMATED_TIMETABLE, fileInject2, "TEST2");
 
         assertFalse(estimatedTimetables.getAll().isEmpty());
 
@@ -1073,10 +1092,10 @@ class SiriHandlerTest extends SpringBootBaseTest {
     void ET_No_Id_No_DatasetId_UseOriginalId_False() throws Exception {
         initStopPlaceMapper();
         File fileInject1 = new File("src/test/resources/siri-et-test1.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-et", fileInject1, fileInject1.getPath(), "TEST1");
+        ingestZippedSiri(SiriDataType.ESTIMATED_TIMETABLE, fileInject1, "TEST1");
 
         File fileInject2 = new File("src/test/resources/siri-et-test2.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-et", fileInject2, fileInject2.getPath(), "TEST2");
+        ingestZippedSiri(SiriDataType.ESTIMATED_TIMETABLE, fileInject2, "TEST2");
 
         assertFalse(estimatedTimetables.getAll().isEmpty());
 
@@ -1117,10 +1136,10 @@ class SiriHandlerTest extends SpringBootBaseTest {
         resetIdProcessings();
         initStopPlaceMapper();
         File fileInject1 = new File("src/test/resources/siri-et-test1.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-et", fileInject1, fileInject1.getPath(), "TEST1");
+        ingestZippedSiri(SiriDataType.ESTIMATED_TIMETABLE, fileInject1, "TEST1");
 
         File fileInject2 = new File("src/test/resources/siri-et-test2.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-et", fileInject2, fileInject2.getPath(), "TEST2");
+        ingestZippedSiri(SiriDataType.ESTIMATED_TIMETABLE, fileInject2, "TEST2");
 
         assertFalse(estimatedTimetables.getAll().isEmpty());
 
@@ -1161,10 +1180,10 @@ class SiriHandlerTest extends SpringBootBaseTest {
     @Test
     void VM_DatasetId() throws Exception {
         File fileInject1 = new File("src/test/resources/siri-vm-test1.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-vm", fileInject1, fileInject1.getPath(), "TEST1");
+        ingestZippedSiri(SiriDataType.VEHICLE_MONITORING, fileInject1, "TEST1");
 
         File fileInject2 = new File("src/test/resources/siri-vm-test2.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-vm", fileInject2, fileInject2.getPath(), "TEST2");
+        ingestZippedSiri(SiriDataType.VEHICLE_MONITORING, fileInject2, "TEST2");
 
         assertFalse(vehicleActivities.getAll().isEmpty());
 
@@ -1225,10 +1244,10 @@ class SiriHandlerTest extends SpringBootBaseTest {
     @Test
     void VM_No_DatasetId() throws Exception {
         File fileInject1 = new File("src/test/resources/siri-vm-test1.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-vm", fileInject1, fileInject1.getPath(), "TEST1");
+        ingestZippedSiri(SiriDataType.VEHICLE_MONITORING, fileInject1, "TEST1");
 
         File fileInject2 = new File("src/test/resources/siri-vm-test2.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-vm", fileInject2, fileInject2.getPath(), "TEST2");
+        ingestZippedSiri(SiriDataType.VEHICLE_MONITORING, fileInject2, "TEST2");
 
         assertFalse(vehicleActivities.getAll().isEmpty());
 
@@ -1291,10 +1310,10 @@ class SiriHandlerTest extends SpringBootBaseTest {
         situations.setSituationElements(testMap);
 
         File fileInject1 = new File("src/test/resources/siri-sx-test1.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-sx", fileInject1, fileInject1.getPath(), "TEST1");
+        ingestZippedSiri(SiriDataType.SITUATION_EXCHANGE, fileInject1, "TEST1");
 
         File fileInject2 = new File("src/test/resources/siri-sx-test2.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-sx", fileInject2, fileInject2.getPath(), "TEST2");
+        ingestZippedSiri(SiriDataType.SITUATION_EXCHANGE, fileInject2, "TEST2");
 
         assertFalse(situations.getAll().isEmpty());
 
@@ -1340,10 +1359,10 @@ class SiriHandlerTest extends SpringBootBaseTest {
         situations.setSituationElements(testMap);
 
         File fileInject1 = new File("src/test/resources/siri-sx-test1.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-sx", fileInject1, fileInject1.getPath(), "TEST1");
+        ingestZippedSiri(SiriDataType.SITUATION_EXCHANGE, fileInject1, "TEST1");
 
         File fileInject2 = new File("src/test/resources/siri-sx-test2.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-sx", fileInject2, fileInject2.getPath(), "TEST2");
+        ingestZippedSiri(SiriDataType.SITUATION_EXCHANGE, fileInject2, "TEST2");
 
         assertFalse(situations.getAll().isEmpty());
         situations.cleanChangesMap();
@@ -1386,10 +1405,10 @@ class SiriHandlerTest extends SpringBootBaseTest {
     void FM_idProducer_DatasetId() throws Exception {
         initStopPlaceMapper();
         File fileInject1 = new File("src/test/resources/siri-fm-test1.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-fm", fileInject1, fileInject1.getPath(), "TEST1");
+        ingestZippedSiri(SiriDataType.FACILITY_MONITORING, fileInject1, "TEST1");
 
         File fileInject2 = new File("src/test/resources/siri-fm-test2.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-fm", fileInject2, fileInject2.getPath(), "TEST2");
+        ingestZippedSiri(SiriDataType.FACILITY_MONITORING, fileInject2, "TEST2");
 
         assertFalse(facilityMonitoring.getAll().isEmpty());
 
@@ -1431,10 +1450,10 @@ class SiriHandlerTest extends SpringBootBaseTest {
     void FM_idProducer_No_DatasetId() throws Exception {
         initStopPlaceMapper();
         File fileInject1 = new File("src/test/resources/siri-fm-test1.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-fm", fileInject1, fileInject1.getPath(), "TEST1");
+        ingestZippedSiri(SiriDataType.FACILITY_MONITORING, fileInject1, "TEST1");
 
         File fileInject2 = new File("src/test/resources/siri-fm-test2.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-fm", fileInject2, fileInject2.getPath(), "TEST2");
+        ingestZippedSiri(SiriDataType.FACILITY_MONITORING, fileInject2, "TEST2");
 
         assertFalse(facilityMonitoring.getAll().isEmpty());
 
@@ -1474,10 +1493,10 @@ class SiriHandlerTest extends SpringBootBaseTest {
 //    @Test
     void GM_datasetId() throws Exception {
         File fileInject1 = new File("src/test/resources/siri-gm-test1.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-gm", fileInject1, fileInject1.getPath(), "TEST1");
+        ingestZippedSiri(SiriDataType.GENERAL_MESSAGE, fileInject1, "TEST1");
 
         File fileInject2 = new File("src/test/resources/siri-gm-test2.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-gm", fileInject2, fileInject2.getPath(), "TEST2");
+        ingestZippedSiri(SiriDataType.GENERAL_MESSAGE, fileInject2, "TEST2");
 
         assertFalse(generalMessage.getAll().isEmpty());
 
@@ -1516,10 +1535,10 @@ class SiriHandlerTest extends SpringBootBaseTest {
 //    @Test
     void GM_No_datasetId() throws Exception {
         File fileInject1 = new File("src/test/resources/siri-gm-test1.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-gm", fileInject1, fileInject1.getPath(), "TEST1");
+        ingestZippedSiri(SiriDataType.GENERAL_MESSAGE, fileInject1, "TEST1");
 
         File fileInject2 = new File("src/test/resources/siri-gm-test2.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-gm", fileInject2, fileInject2.getPath(), "TEST2");
+        ingestZippedSiri(SiriDataType.GENERAL_MESSAGE, fileInject2, "TEST2");
 
         assertFalse(generalMessage.getAll().isEmpty());
 
@@ -1563,10 +1582,10 @@ class SiriHandlerTest extends SpringBootBaseTest {
     void SM_idMobi_datasetId() throws Exception {
         initStopPlaceMapper();
         File fileInject1 = new File("src/test/resources/siri-sm-test1.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-sm", fileInject1, fileInject1.getPath(), "TEST1");
+        ingestZippedSiri(SiriDataType.STOP_MONITORING, fileInject1, "TEST1");
 
         File fileInject2 = new File("src/test/resources/siri-sm-test2.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-sm", fileInject2, fileInject2.getPath(), "TEST2");
+        ingestZippedSiri(SiriDataType.STOP_MONITORING, fileInject2, "TEST2");
 
         assertFalse(stopVisits.getAll().isEmpty());
 
@@ -1609,10 +1628,10 @@ class SiriHandlerTest extends SpringBootBaseTest {
     void SM_idMobi_No_datasetId() throws Exception {
         initStopPlaceMapper();
         File fileInject1 = new File("src/test/resources/siri-sm-test1.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-sm", fileInject1, fileInject1.getPath(), "TEST1");
+        ingestZippedSiri(SiriDataType.STOP_MONITORING, fileInject1, "TEST1");
 
         File fileInject2 = new File("src/test/resources/siri-sm-test2.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-sm", fileInject2, fileInject2.getPath(), "TEST2");
+        ingestZippedSiri(SiriDataType.STOP_MONITORING, fileInject2, "TEST2");
 
         assertFalse(stopVisits.getAll().isEmpty());
 
@@ -1650,7 +1669,7 @@ class SiriHandlerTest extends SpringBootBaseTest {
         outputExternalIdsService.feedCacheStopWithFile(file, "TEST1");
 
         File fileInject = new File("src/test/resources/siri-sm-test1-alt.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-sm", fileInject, fileInject.getPath(), "TEST1");
+        ingestZippedSiri(SiriDataType.STOP_MONITORING, fileInject, "TEST1");
 
         assertFalse(stopVisits.getAll().isEmpty());
 
@@ -1686,7 +1705,7 @@ class SiriHandlerTest extends SpringBootBaseTest {
         outputExternalIdsService.feedCacheStopWithFile(file, "TEST1");
 
         File fileInject = new File("src/test/resources/siri-sm.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-sm", fileInject, fileInject.getPath(), "TEST1");
+        ingestZippedSiri(SiriDataType.STOP_MONITORING, fileInject, "TEST1");
 
         assertFalse(stopVisits.getAll().isEmpty());
 
@@ -1730,7 +1749,7 @@ class SiriHandlerTest extends SpringBootBaseTest {
 
 
         File fileInject = new File("src/test/resources/siri-vm.zip");
-        siriApisRequestHandlerRoute.createSubscriptionsFromFile("siri-vm", fileInject, fileInject.getPath(), "TEST");
+        ingestZippedSiri(SiriDataType.VEHICLE_MONITORING, fileInject, "TEST");
 
         assertFalse(vehicleActivities.getAll().isEmpty());
 

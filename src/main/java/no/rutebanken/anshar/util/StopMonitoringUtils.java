@@ -180,20 +180,4 @@ public class StopMonitoringUtils {
         return Optional.ofNullable(stopVisit.getMonitoredVehicleJourney().getOriginRef().getValue());
     }
 
-    public static Optional<String> getAimedTimeAtStop(MonitoredStopVisit stopVisit) {
-        Optional<String> result = Optional.empty();
-        if (stopVisit.getMonitoredVehicleJourney() == null || stopVisit.getMonitoredVehicleJourney().getMonitoredCall() == null) {
-            return Optional.empty();
-        }
-
-        ZonedDateTime aimedDepartureTime = stopVisit.getMonitoredVehicleJourney().getMonitoredCall().getAimedDepartureTime();
-        ZonedDateTime aimedArrivalTime = stopVisit.getMonitoredVehicleJourney().getMonitoredCall().getAimedArrivalTime();
-        if (aimedDepartureTime != null) {
-            result = Optional.of(String.valueOf(aimedDepartureTime.toInstant()));
-        } else if (aimedArrivalTime != null) {
-            result = Optional.of(String.valueOf(aimedArrivalTime.toInstant()));
-        }
-        return result;
-    }
-
 }

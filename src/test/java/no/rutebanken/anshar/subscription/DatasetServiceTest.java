@@ -1,7 +1,6 @@
 package no.rutebanken.anshar.subscription;
 
 import com.hazelcast.replicatedmap.ReplicatedMap;
-import no.rutebanken.anshar.api.SiriApi;
 import no.rutebanken.anshar.config.DiscoverySubscription;
 import no.rutebanken.anshar.config.IdProcessingParameters;
 import org.junit.jupiter.api.Test;
@@ -34,7 +33,6 @@ class DatasetServiceTest {
         // Arrange
         Mockito.when(subscriptionConfig.getSubscriptions()).thenReturn(List.of());
         Mockito.when(subscriptionConfig.getDiscoverySubscriptions()).thenReturn(List.of());
-        Mockito.when(subscriptionConfig.getSiriApis()).thenReturn(List.of());
         Mockito.when(subscriptionConfig.getIdProcessingParameters()).thenReturn(List.of());
         Mockito.when(subscriptions.values()).thenReturn(List.of());
 
@@ -56,13 +54,10 @@ class DatasetServiceTest {
         ds1.setDatasetId("C");
         DiscoverySubscription ds2 = new DiscoverySubscription();
         ds2.setDatasetId("D");
-        SiriApi siriApi = new SiriApi();
-        siriApi.setDatasetId("E");
         IdProcessingParameters ipp = new IdProcessingParameters();
-        ipp.setDatasetId("F");
+        ipp.setDatasetId("E");
         Mockito.when(subscriptionConfig.getSubscriptions()).thenReturn(List.of(ss1, ss2));
         Mockito.when(subscriptionConfig.getDiscoverySubscriptions()).thenReturn(List.of(ds1, ds2));
-        Mockito.when(subscriptionConfig.getSiriApis()).thenReturn(List.of(siriApi));
         Mockito.when(subscriptionConfig.getIdProcessingParameters()).thenReturn(List.of(ipp));
         Mockito.when(subscriptions.values()).thenReturn(List.of());
 
@@ -70,7 +65,7 @@ class DatasetServiceTest {
         var result = tested.getAllDatasetIds();
 
         // Assert
-        assertEquals(List.of("A", "B", "C", "D", "E", "F"), result.stream().sorted().collect(Collectors.toList()), "should return all datasetIds");
+        assertEquals(List.of("A", "B", "C", "D", "E"), result.stream().sorted().collect(Collectors.toList()), "should return all datasetIds");
 
     }
 
@@ -82,7 +77,6 @@ class DatasetServiceTest {
         SubscriptionSetup subscriptionWithoutDataset = new SubscriptionSetup();
         Mockito.when(subscriptionConfig.getSubscriptions()).thenReturn(List.of());
         Mockito.when(subscriptionConfig.getDiscoverySubscriptions()).thenReturn(List.of());
-        Mockito.when(subscriptionConfig.getSiriApis()).thenReturn(List.of());
         Mockito.when(subscriptionConfig.getIdProcessingParameters()).thenReturn(List.of());
         Mockito.when(subscriptions.values()).thenReturn(List.of(gtfsRtSubscription, subscriptionWithoutDataset));
 

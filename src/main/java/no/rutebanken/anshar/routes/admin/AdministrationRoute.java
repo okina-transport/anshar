@@ -79,7 +79,6 @@ import static no.rutebanken.anshar.routes.validation.validators.Constants.DATASE
 public class AdministrationRoute extends RestRouteBuilder {
 
     public static final String ISHTAR_SYNCHRONIZE_DATA_ROUTE = "direct:isthar.synchronize.data";
-    public static final String ISHTAR_GET_SIRI_API_REQUEST_ROUTE = "direct:ishtar.get.siri-api.request";
     public static final String ISHTAR_GET_SUBSCRIPTION_REQUEST_ROUTE = "direct:ishtar.get.subscription.request";
     public static final String ISHTAR_CLEAR_CACHE_BY_DATASET_ID = "direct:ishtar.clear.cache.by.datasetId";
     public static final String GET_CONSISTENCY_REPORT_BY_DATASET_ID = "direct:get.consistency.report.by.datasetId";
@@ -184,7 +183,6 @@ public class AdministrationRoute extends RestRouteBuilder {
                 .get("/subscriptions-statuses").produces(APPLICATION_JSON).to(SUBSCRIPTION_STATUSES)
                 .get("/launch-subscriptions-lifecycle-check").produces(APPLICATION_JSON).to(LAUNCH_SUBSCRIPTION_LIFECYCLE_CHECK)
                 .get("/last-request-response/{subscriptionId}").produces(APPLICATION_JSON).to(SUBSCRIPTION_LAST_REQUEST_RESPONSE)
-                .post("/siri-request").produces(APPLICATION_JSON).to(ISHTAR_GET_SIRI_API_REQUEST_ROUTE)
                 .post("/subscription-request").produces(APPLICATION_JSON).to(ISHTAR_GET_SUBSCRIPTION_REQUEST_ROUTE)
                 .post("/unbanurl").produces(APPLICATION_JSON).to("direct:unbanurl")
                 .delete("/dataset/{datasetId}").to(ISHTAR_CLEAR_CACHE_BY_DATASET_ID)

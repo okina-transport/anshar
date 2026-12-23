@@ -114,35 +114,4 @@ public class FacilityMonitoringInbound {
         return !addedOrUpdated.isEmpty();
     }
 
-    public boolean ingestFacilityFromApi(SiriDataType dataFormat, String datasetId, Siri incoming, List<SubscriptionSetup> subscriptionSetupList, Long inboundTime) {
-        boolean deliveryContainsData;
-        List<FacilityMonitoringDeliveryStructure> facilityMonitoringDeliveries = incoming.getServiceDelivery().getFacilityMonitoringDeliveries();
-        logger.info("Got FM-delivery: Subscription [{}]", subscriptionSetupList);
-
-        List<FacilityConditionStructure> addedOrUpdated = new ArrayList<>();
-        if (facilityMonitoringDeliveries != null) {
-            facilityMonitoringDeliveries.forEach(fm -> {
-                        if (fm != null) {
-                            if (fm.isStatus() != null && !fm.isStatus()) {
-                                logger.info(utils.getErrorContents(fm.getErrorCondition()));
-                            } else {
-                                if (fm.getFacilityConditions() != null && fm.getFacilityConditions() != null) {
-                                    addedOrUpdated.addAll(facilityMonitoring.addAll(datasetId, fm.getFacilityConditions()));
-                                }
-                            }
-                        }
-                    }
-            );
-        }
-
-        serverSubscriptionManager.pushUpdatesAsync(dataFormat, addedOrUpdated, datasetId, inboundTime);
-
-        deliveryContainsData = !addedOrUpdated.isEmpty();
-
-        for (SubscriptionSetup subscriptionSetup : subscriptionSetupList) {
-            subscriptionManager.incrementObjectCounter(subscriptionSetup, 1);
-//                        logger.info("Active FM-elements: {}, current delivery: {}, {}", situations.getSize(), addedOrUpdated.size(), subscriptionSetup);
-        }
-        return deliveryContainsData;
-    }
 }

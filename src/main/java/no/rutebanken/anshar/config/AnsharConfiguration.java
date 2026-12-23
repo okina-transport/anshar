@@ -83,8 +83,6 @@ public class AnsharConfiguration {
     private long smGraceperiodMinutes;
     @Value("${anshar.siri.fm.graceperiod.minutes:0}")
     private long fmGraceperiodMinutes;
-    @Value("${anshar.validation.profile.enabled}")
-    private boolean profileValidation;
     @Value("${anshar.validation.enabled:false}")
     private boolean fullValidationEnabled;
     @Value("${anshar.validation.profile.name}")

@@ -64,7 +64,6 @@ public class SubscriptionManager implements CamelContextAware {
     private static final Logger logger = LoggerFactory.getLogger(SubscriptionManager.class);
     private static final DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
     private final Set<String> gtfsSubscriptions = new HashSet<>();
-    private final Map<String, String> siriAPISubscriptions = new HashMap<>();
     private final ReplicatedMap<String, SubscriptionSetup> subscriptions;
     private final IMap<String, java.time.Instant> activatedTimestamp;
     private final AnsharConfiguration configuration;
@@ -178,9 +177,6 @@ public class SubscriptionManager implements CamelContextAware {
         } else if (found) {
             addSubscription(subscriptionId, setup);
         }
-
-        //   logStats();
-
         logger.info("Removed subscription {}, found: {}", (setup != null ? setup.toString() : subscriptionId), found);
         return found;
     }
@@ -221,8 +217,6 @@ public class SubscriptionManager implements CamelContextAware {
         if (success) {
             lastActivity.put(subscriptionId, Instant.now());
         }
-
-        // logStats();
         return success;
     }
 
@@ -263,24 +257,10 @@ public class SubscriptionManager implements CamelContextAware {
         return false;
     }
 
-    private void logStats() {
-        String stats = "Active subscriptions: " + subscriptions.size();
-        logger.debug(stats);
-    }
-
     public SubscriptionSetup get(String subscriptionId) {
 
         return subscriptions.get(subscriptionId);
     }
-
-    public List<SubscriptionSetup> getAll(List<String> subscriptionIds) {
-        List<SubscriptionSetup> subscriptionSetupList = new ArrayList<>();
-        for (String subscriptionId : subscriptionIds) {
-            subscriptionSetupList.add(subscriptions.get(subscriptionId));
-        }
-        return subscriptionSetupList;
-    }
-
 
     /**
      * Returns all subscriptions matching the type given as parameter     *
@@ -332,12 +312,6 @@ public class SubscriptionManager implements CamelContextAware {
         }
     }
 
-
-    public Instant getLastDataReceived(String subscriptionId) {
-        return dataReceived.get(subscriptionId);
-    }
-
-
     public boolean isSubscriptionRegistered(String subscriptionId) {
         return subscriptions.containsKey(subscriptionId);
     }
@@ -365,23 +339,6 @@ public class SubscriptionManager implements CamelContextAware {
 
     public void addGTFSRTSubscription(String subscriptionId) {
         gtfsSubscriptions.add(subscriptionId);
-    }
-
-    public boolean isSiriAPISubscriptionExisting(String monitoringRef) {
-        return siriAPISubscriptions.containsKey(monitoringRef);
-    }
-
-    public void addSiriAPISubscription(String monitoringRef, String subcriptionId) {
-        siriAPISubscriptions.put(monitoringRef, subcriptionId);
-    }
-
-    public String getSubscriptionForMonitoringRef(String monitoringRef) {
-        return siriAPISubscriptions.get(monitoringRef);
-    }
-
-    public boolean isStopMonitoringSubscriptionExisting(String stopMonitoringRef, String datasetId) {
-        return getAllSubscriptions(SiriDataType.STOP_MONITORING).stream()
-                .anyMatch(subscription -> subscription.getStopMonitoringRefValues().contains(stopMonitoringRef) && datasetId.equals(subscription.getDatasetId()));
     }
 
     public boolean isEstimatedTimetableSubscriptionExisting(String stopMonitoringRef, String datasetId) {
@@ -794,7 +751,6 @@ public class SubscriptionManager implements CamelContextAware {
      */
     public void clearAllSubscriptions() {
         subscriptions.clear();
-        siriAPISubscriptions.clear();
     }
 
     public Optional<DiscoverySubscription> getDiscoverySubscription(String subscriptionId) {
@@ -860,10 +816,6 @@ public class SubscriptionManager implements CamelContextAware {
 
     private boolean containsLineRefs(SubscriptionSetup subscriptionSetup, List<String> monitoringRefs) {
         return monitoringRefs.stream().anyMatch(subscriptionSetup.getLineRefValues()::contains);
-    }
-
-    public IMap<String, Instant> getActivatedTimestamp() {
-        return activatedTimestamp;
     }
 
     public ReplicatedMap<String, SubscriptionSetup> getSubscriptions() {

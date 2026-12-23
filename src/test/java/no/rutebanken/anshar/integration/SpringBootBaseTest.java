@@ -37,7 +37,6 @@ public abstract class SpringBootBaseTest {
         redis.start();
 
         for (String path : new String[]{
-                "/siri-apis/all",
                 "/id-processing-parameters/all",
                 "/subscriptions/all",
                 "/gtfs-rt-apis"
