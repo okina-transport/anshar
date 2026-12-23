@@ -10,6 +10,7 @@ import no.rutebanken.anshar.subscription.SubscriptionManager;
 import no.rutebanken.anshar.subscription.SubscriptionSetup;
 import org.apache.camel.Exchange;
 import org.apache.camel.ExchangePattern;
+import org.apache.camel.LoggingLevel;
 import org.apache.camel.component.http.HttpMethods;
 import org.apache.camel.http.base.HttpOperationFailedException;
 import org.apache.commons.collections4.MapUtils;
@@ -25,6 +26,8 @@ import java.util.Map;
 import java.util.UUID;
 
 import static no.rutebanken.anshar.subscription.DiscoverySubscriptionCreator.*;
+import static no.rutebanken.anshar.subscription.SubscriptionConstants.DISCOVERY_RAW_RESPONSE_PROPERTY;
+import static no.rutebanken.anshar.subscription.SubscriptionConstants.DISCOVERY_REQUEST_BODY_PROPERTY;
 import static no.rutebanken.anshar.subscription.SubscriptionConstants.DISCOVERY_SUBSCRIPTION_SERVICE_TYPE;
 import static no.rutebanken.anshar.subscription.SubscriptionConstants.DISCOVERY_SUBSCRIPTION_SOAP_TRANSFORMATION;
 
@@ -37,7 +40,6 @@ public class DiscoverySubscriptionsRouteBuilder extends BaseRouteBuilder {
     private static final Logger logger = LoggerFactory.getLogger(DiscoverySubscriptionsRouteBuilder.class);
     public static final String SEND_DISCOVERY_REQUEST_PREPROCESS_ROUTE = "direct:send.discovery.request.preprocess";
     public static final String SEND_DISCOVERY_REQUEST_ROUTE = "direct:send.discovery.request";
-    private static final String DISCOVERY_REQUEST_BODY_PROPERTY = "discoveryRequestBody";
 
     private final AnsharConfiguration configuration;
 
@@ -96,6 +98,7 @@ public class DiscoverySubscriptionsRouteBuilder extends BaseRouteBuilder {
                 .to(SEND_DISCOVERY_REQUEST_PREPROCESS_ROUTE)
                 .convertBodyTo(String.class)
                 .setProperty(DISCOVERY_REQUEST_BODY_PROPERTY, body())
+                .log(LoggingLevel.INFO, logger, "Sending discovery request to ${header.endpointUrl}\n${body}")
                 .doTry()
                 .toD("${header.endpointUrl}")
                 .doCatch(Exception.class)
@@ -109,6 +112,8 @@ public class DiscoverySubscriptionsRouteBuilder extends BaseRouteBuilder {
                 })
                 .end()
                 .choice().when(simple("${in.body} != null"))
+                .convertBodyTo(byte[].class) // Response stream can be read only once : keep the original response for logging
+                .setProperty(DISCOVERY_RAW_RESPONSE_PROPERTY, body())
                 .to("log:received:" + getClass().getSimpleName() + "?showAll=true&multiline=true&level=DEBUG")
                 .choice()
                 .when(header(DISCOVERY_SUBSCRIPTION_SOAP_TRANSFORMATION).isEqualTo(true))
