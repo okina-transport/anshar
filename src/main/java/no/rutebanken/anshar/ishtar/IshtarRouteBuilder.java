@@ -3,7 +3,6 @@ package no.rutebanken.anshar.ishtar;
 import no.rutebanken.anshar.config.AnsharConfiguration;
 import no.rutebanken.anshar.config.DiscoverySubscription;
 import no.rutebanken.anshar.ishtar.clearcache.ClearCacheProcessor;
-import no.rutebanken.anshar.ishtar.model.SiriApiDto;
 import no.rutebanken.anshar.ishtar.model.SubscriptionDto;
 import no.rutebanken.anshar.ishtar.requestlogging.model.HttpRequestDto;
 import no.rutebanken.anshar.ishtar.synchronize.IshtarSynchronizeProcessor;
@@ -107,14 +106,6 @@ public class IshtarRouteBuilder extends BaseRouteBuilder {
 
         from("direct:createSubscriptions")
                 .bean(SubscriptionInitializer.class, "createSubscriptions")
-                .end();
-
-        from(ISHTAR_GET_SIRI_API_REQUEST_ROUTE)
-                .routeId(ISHTAR_GET_SIRI_API_REQUEST_ROUTE)
-                .removeHeaders("*")
-                .unmarshal().json(SiriApiDto.class)
-                .convertBodyTo(HttpRequestDto.class)
-                .marshal().json()
                 .end();
 
         from(ISHTAR_GET_SUBSCRIPTION_REQUEST_ROUTE)

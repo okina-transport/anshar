@@ -9,7 +9,6 @@ import no.rutebanken.anshar.routes.siri.converter.GeneralMessageConverter;
 import no.rutebanken.anshar.routes.siri.converter.GmFeed;
 import no.rutebanken.anshar.routes.siri.converter.SxInboundData;
 import no.rutebanken.anshar.routes.siri.handlers.Utils;
-import no.rutebanken.anshar.subscription.SiriDataType;
 import no.rutebanken.anshar.subscription.SubscriptionManager;
 import no.rutebanken.anshar.subscription.SubscriptionSetup;
 import org.apache.camel.Produce;
@@ -98,39 +97,5 @@ public class GeneralMessageInbound {
 
         return (!addedOrUpdated.isEmpty() || !cancellationsAddedOrUpdated.isEmpty());
     }
-
-    public boolean ingestGeneralMessageFromApi(SiriDataType dataFormat, String datasetId, Siri incoming, List<SubscriptionSetup> subscriptionSetupList, Long inboundTime) {
-        boolean deliveryContainsData;
-        List<GeneralMessageDeliveryStructure> generalMessageDeliveries = incoming.getServiceDelivery().getGeneralMessageDeliveries();
-        logger.info("Got GM-delivery: Subscription [{}]", subscriptionSetupList);
-
-        List<GeneralMessage> addedOrUpdated = new ArrayList<>();
-        if (generalMessageDeliveries != null) {
-            generalMessageDeliveries.forEach(gm -> {
-                        if (gm != null) {
-                            if (gm.isStatus() != null && !gm.isStatus()) {
-                                logger.info(utils.getErrorContents(gm.getErrorCondition()));
-                            } else {
-                                if (gm.getGeneralMessages() != null && gm.getGeneralMessages() != null) {
-                                    addedOrUpdated.addAll(generalMessages.addAll(datasetId, gm.getGeneralMessages()));
-                                }
-                            }
-                        }
-                    }
-            );
-        }
-
-        serverSubscriptionManager.pushUpdatesAsync(dataFormat, addedOrUpdated, datasetId, inboundTime);
-
-
-        deliveryContainsData = !addedOrUpdated.isEmpty();
-
-        for (SubscriptionSetup subscriptionSetup : subscriptionSetupList) {
-            subscriptionManager.incrementObjectCounter(subscriptionSetup, 1);
-//                        logger.info("Active GM-elements: {}, current delivery: {}, {}", situations.getSize(), addedOrUpdated.size(), subscriptionSetup);
-        }
-        return deliveryContainsData;
-    }
-
 
 }

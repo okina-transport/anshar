@@ -16,7 +16,6 @@
 package no.rutebanken.anshar.subscription;
 
 
-import no.rutebanken.anshar.api.SiriApi;
 import no.rutebanken.anshar.config.DiscoverySubscription;
 import no.rutebanken.anshar.config.IdProcessingParameters;
 import no.rutebanken.anshar.config.ObjectType;
@@ -49,7 +48,6 @@ public class SubscriptionConfig {
     @Value("${anshar.subscriptions.datatypes.filter:}")
     List<SiriDataType> dataTypes;
     private List<SubscriptionSetup> subscriptions = new CopyOnWriteArrayList<>();
-    private List<SiriApi> siriApis = new CopyOnWriteArrayList<>();
     private List<DiscoverySubscription> discoverySubscriptions = new CopyOnWriteArrayList<>();
 
     public List<SubscriptionSetup> getSubscriptions() {
@@ -67,14 +65,6 @@ public class SubscriptionConfig {
 
     public void addSubscriptions(List<SubscriptionSetup> newSubscriptions) {
         subscriptions.addAll(newSubscriptions);
-    }
-
-    public List<SiriApi> getSiriApis() {
-        return siriApis;
-    }
-
-    public void setSiriApis(List<SiriApi> siriApis) {
-        this.siriApis = siriApis;
     }
 
     public List<DiscoverySubscription> getDiscoverySubscriptions() {
@@ -125,31 +115,6 @@ public class SubscriptionConfig {
         return Optional.empty();
     }
 
-
-    public void mergeSiriApis(List<SiriApi> incomingSiriApis) {
-        for (SiriApi incomingAPI : incomingSiriApis) {
-            Optional<SiriApi> existingOpt = getExistingSiriAPI(incomingAPI);
-            if (existingOpt.isPresent()) {
-                //API is already existing in the list. Updatig the status
-                existingOpt.get().setActive(incomingAPI.getActive());
-                existingOpt.get().setUrl(incomingAPI.getUrl());
-            } else {
-                siriApis.add(incomingAPI);
-            }
-        }
-
-
-    }
-
-    private Optional<SiriApi> getExistingSiriAPI(SiriApi incomingAPI) {
-        for (SiriApi existingSiriApi : siriApis) {
-            if (incomingAPI.getId().equals(existingSiriApi.getId())) {
-                return Optional.of(existingSiriApi);
-            }
-        }
-        return Optional.empty();
-
-    }
 
     public void mergeSubscriptions(List<SubscriptionSetup> incomingSubscriptions) {
 

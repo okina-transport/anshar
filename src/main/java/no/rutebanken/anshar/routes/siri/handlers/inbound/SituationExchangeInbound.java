@@ -12,7 +12,6 @@ import no.rutebanken.anshar.routes.siri.converter.SxInboundData;
 import no.rutebanken.anshar.routes.siri.converter.SxToGmCancellationInboundData;
 import no.rutebanken.anshar.routes.siri.converter.SxToGmInboundData;
 import no.rutebanken.anshar.routes.siri.handlers.Utils;
-import no.rutebanken.anshar.subscription.SiriDataType;
 import no.rutebanken.anshar.subscription.SubscriptionManager;
 import no.rutebanken.anshar.subscription.SubscriptionSetup;
 import org.apache.camel.Produce;
@@ -95,43 +94,6 @@ public class SituationExchangeInbound {
         this.kafkaConfig = kafkaConfig;
         this.sharedScheduler = sharedScheduler;
         this.hazelcastService = hazelcastService;
-    }
-
-    public boolean ingestSituationExchangeFromApi(SiriDataType dataFormat, String dataSetId, Siri incoming, List<SubscriptionSetup> subscriptionSetupList, Long inboundTime) {
-        boolean deliveryContainsData;
-        List<SituationExchangeDeliveryStructure> situationExchangeDeliveries = incoming.getServiceDelivery().getSituationExchangeDeliveries();
-        logger.info("Got SX-delivery: Subscription [{}]", subscriptionSetupList);
-
-        List<PtSituationElement> addedOrUpdated = new ArrayList<>();
-        if (situationExchangeDeliveries != null) {
-            situationExchangeDeliveries.forEach(sx -> {
-                        if (sx != null) {
-                            if (sx.isStatus() != null && !sx.isStatus()) {
-                                logger.info(utils.getErrorContents(sx.getErrorCondition()));
-                            } else {
-                                if (sx.getSituations() != null && sx.getSituations().getPtSituationElements() != null) {
-                                    //Collection<PtSituationElement> ingested = ingestSituations(dataSetId, sx.getSituations().getPtSituationElements(), false, inboundTime);
-                                    Collection<PtSituationElement> ingested = ingestSituations(SxInboundData.builder()
-                                            .datasetId(dataSetId)
-                                            .incomingSituations(sx.getSituations().getPtSituationElements())
-                                            .publishToOutbound(false)
-                                            .inboundTime(inboundTime)
-                                            .build());
-                                    addedOrUpdated.addAll(ingested);
-                                    serverSubscriptionManager.pushUpdatesAsync(dataFormat, addedOrUpdated, dataSetId, inboundTime);
-                                }
-                            }
-                        }
-                    }
-            );
-        }
-        deliveryContainsData = !addedOrUpdated.isEmpty();
-
-        for (SubscriptionSetup subscriptionSetup : subscriptionSetupList) {
-            subscriptionManager.incrementObjectCounter(subscriptionSetup, 1);
-//                        logger.info("Active SX-elements: {}, current delivery: {}, {}", situations.getSize(), addedOrUpdated.size(), subscriptionSetup);
-        }
-        return deliveryContainsData;
     }
 
     public boolean ingestSituationExchange(SubscriptionSetup subscriptionSetup, Siri incoming, Long inboundTime) {

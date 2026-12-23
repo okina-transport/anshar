@@ -33,9 +33,6 @@ public class DatasetService {
         for (var ds : subscriptionConfig.getDiscoverySubscriptions()) {
             datasetIds.add(ds.getDatasetId());
         }
-        for (var siriApi : subscriptionConfig.getSiriApis()) {
-            datasetIds.add(siriApi.getDatasetId());
-        }
 
         for (var subscription : subscriptions.values()) {
             if (StringUtils.isNotEmpty(subscription.getDatasetId())) {
