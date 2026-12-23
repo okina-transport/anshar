@@ -36,5 +36,6 @@ public class DiscoverySubscription implements Serializable {
     private Boolean active;
     private String restartTime;
     private boolean overrideAimedDepartureTime;
+    private boolean filterOnTheoreticalStops;
 
 }

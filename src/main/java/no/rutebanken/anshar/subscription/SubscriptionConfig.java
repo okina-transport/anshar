@@ -231,6 +231,7 @@ public class SubscriptionConfig {
                 existingSubscription.setActive(incomingSubscription.getActive());
                 existingSubscription.setRestartTime(incomingSubscription.getRestartTime());
                 existingSubscription.setOverrideAimedDepartureTime(incomingSubscription.isOverrideAimedDepartureTime());
+                existingSubscription.setFilterOnTheoreticalStops(incomingSubscription.isFilterOnTheoreticalStops());
             }
         }
     }

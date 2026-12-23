@@ -1,8 +1,13 @@
 package no.rutebanken.anshar.subscription;
 
 import jakarta.xml.bind.JAXBException;
+import no.rutebanken.anshar.config.AnsharConfiguration;
 import no.rutebanken.anshar.config.DiscoverySubscription;
+import no.rutebanken.anshar.config.IdProcessingParameters;
+import no.rutebanken.anshar.config.ObjectType;
 import no.rutebanken.anshar.data.collections.ExtendedHazelcastService;
+import no.rutebanken.anshar.data.util.CustomStringUtils;
+import no.rutebanken.anshar.routes.mapping.StopPlaceUpdaterService;
 import no.rutebanken.anshar.routes.siri.transformer.SiriValueTransformer;
 import no.rutebanken.anshar.subscription.helpers.RequestType;
 import no.rutebanken.anshar.util.IDUtils;
@@ -33,12 +38,18 @@ public class DiscoverySubscriptionCreator {
     public static final String ENDPOINT_URL_HEADER = "endpointUrl";
     public static final String SOAP_ACTION_HEADER = "SOAPAction";
     private static final int NB_OF_REFS_BY_SUBSCRIPTION = 30;
+    private static final String QUAY_TYPE = ":Quay:";
+    private static final String STOP_PLACE_TYPE = ":StopPlace:";
 
     private final SubscriptionConfig subscriptionConfig;
 
     private final SubscriptionInitializer subscriptionInitializer;
 
     private final ExtendedHazelcastService hazelcast;
+
+    private final StopPlaceUpdaterService stopPlaceUpdaterService;
+
+    private final AnsharConfiguration ansharConfiguration;
 
     private String inboundUrl;
 
@@ -49,10 +60,14 @@ public class DiscoverySubscriptionCreator {
     public DiscoverySubscriptionCreator(SubscriptionConfig subscriptionConfig,
                                         SubscriptionInitializer subscriptionInitializer,
                                         ExtendedHazelcastService hazelcast,
+                                        StopPlaceUpdaterService stopPlaceUpdaterService,
+                                        AnsharConfiguration ansharConfiguration,
                                         @Value("${anshar.inbound.url}") String inboundUrl) {
         this.subscriptionConfig = subscriptionConfig;
         this.subscriptionInitializer = subscriptionInitializer;
         this.hazelcast = hazelcast;
+        this.stopPlaceUpdaterService = stopPlaceUpdaterService;
+        this.ansharConfiguration = ansharConfiguration;
         this.inboundUrl = inboundUrl;
     }
 
@@ -122,13 +137,84 @@ public class DiscoverySubscriptionCreator {
         }
 
 
+        boolean noRefInResponse = CollectionUtils.isEmpty(referenceList);
+        if (SiriDataType.STOP_MONITORING.equals(discoveryType)) {
+            referenceList = filterStopReferences(referenceList, discoveryParams);
+        }
+
         if (CollectionUtils.isNotEmpty(referenceList)) {
             List<SubscriptionSetup> subscriptionsToStart = createSubscriptionsSetups(referenceList, discoveryParams);
             subscriptionInitializer.addSubscriptionsAndCreate(subscriptionsToStart);
         } else {
-            logger.error("Discovery response received but no points found in response. id : {}", discoveryParams.getSubscriptionIdBase());
+            if (noRefInResponse) {
+                logger.error("Discovery response received but no points found in response. id : {}", discoveryParams.getSubscriptionIdBase());
+            }
             subscriptionInitializer.createSubscriptions();
         }
+    }
+
+    /**
+     * Applies the theoretical stops filter (if enabled on the discovery) and logs the result.
+     *
+     * @param stopRefs        stop references received in the discovery response
+     * @param discoveryParams parameters of the discovery
+     * @return the stop references on which subscriptions must be created
+     */
+    private List<String> filterStopReferences(List<String> stopRefs, DiscoverySubscription discoveryParams) {
+        String datasetId = discoveryParams.getDatasetId();
+        List<String> keptRefs = stopRefs;
+        List<String> discardedRefs = List.of();
+
+        if (discoveryParams.isFilterOnTheoreticalStops() && canFilterOnTheoreticalStops(discoveryParams)) {
+            Optional<IdProcessingParameters> stopIdParameters = subscriptionConfig.getIdParametersForDataset(datasetId, ObjectType.STOP);
+            Map<Boolean, List<String>> refsByKnownStatus = stopRefs.stream()
+                    .collect(Collectors.partitioningBy(stopRef -> isTheoreticalStop(stopRef, datasetId, stopIdParameters)));
+            keptRefs = refsByKnownStatus.get(true);
+            discardedRefs = refsByKnownStatus.get(false);
+        }
+
+        logger.info("Discovery SM - dataset: {}, id: {}, received refs: {}, kept stops: {}, discarded stops: {}",
+                datasetId, discoveryParams.getSubscriptionIdBase(), stopRefs.size(), keptRefs.size(), discardedRefs.size());
+
+        if (!discardedRefs.isEmpty()) {
+            logger.debug("Discovery SM - dataset: {}, id: {}, discarded stops list: {}", datasetId, discoveryParams.getSubscriptionIdBase(), discardedRefs);
+            if (keptRefs.isEmpty()) {
+                logger.error("Discovery SM - all stops were discarded by the theoretical stops filter, no subscription will be created. dataset: {}, id: {}",
+                        datasetId, discoveryParams.getSubscriptionIdBase());
+            }
+        }
+        return keptRefs;
+    }
+
+    private boolean canFilterOnTheoreticalStops(DiscoverySubscription discoveryParams) {
+        if (!ansharConfiguration.isInitialized()) {
+            logger.warn("Discovery SM - stop referential not loaded yet, filtering on theoretical stops could not be done. dataset: {}, id: {}",
+                    discoveryParams.getDatasetId(), discoveryParams.getSubscriptionIdBase());
+            return false;
+        }
+        if (!stopPlaceUpdaterService.isDatasetKnown(discoveryParams.getDatasetId())) {
+            logger.warn("Discovery SM - dataset unknown in stop referential, no filtering on theoretical stops. dataset: {}, id: {}",
+                    discoveryParams.getDatasetId(), discoveryParams.getSubscriptionIdBase());
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Checks if a raw producer stop reference exists in the stop referential, for the given dataset.
+     * The referential contains ids such as DATASET:Quay:xxx or DATASET:StopPlace:xxx
+     */
+    private boolean isTheoreticalStop(String stopRef, String datasetId, Optional<IdProcessingParameters> stopIdParameters) {
+        String referentialId = stopIdParameters
+                .map(parameters -> parameters.applyTransformationToString(stopRef))
+                .orElse(stopRef);
+
+        if (!referentialId.startsWith(datasetId + ":")) {
+            referentialId = datasetId + QUAY_TYPE + CustomStringUtils.applyChouetteIdTransformation(referentialId);
+        }
+
+        return stopPlaceUpdaterService.isKnownId(referentialId)
+                || stopPlaceUpdaterService.isKnownId(referentialId.replace(QUAY_TYPE, STOP_PLACE_TYPE));
     }
 
     public List<SubscriptionSetup> createSubscriptionsSetups(List<String> referenceList, DiscoverySubscription discoveryParams) {

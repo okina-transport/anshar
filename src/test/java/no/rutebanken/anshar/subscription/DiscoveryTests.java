@@ -14,7 +14,7 @@ class DiscoveryTests {
 
     @Test
     void test_unique_consumer_address() {
-        DiscoverySubscriptionCreator creator = new DiscoverySubscriptionCreator(null, null, null, null);
+        DiscoverySubscriptionCreator creator = new DiscoverySubscriptionCreator(null, null, null, null, null, null);
         List<String> monitoringRefs = List.of("test1", "test2", "test3");
         DiscoverySubscription parentSubscription = new DiscoverySubscription();
         parentSubscription.setDiscoveryType(SiriDataType.STOP_MONITORING);
@@ -36,7 +36,7 @@ class DiscoveryTests {
 
     @Test
     void test_no_duplicate_subscription_when_refs_fill_last_subscription() {
-        DiscoverySubscriptionCreator creator = new DiscoverySubscriptionCreator(null, null, null, null);
+        DiscoverySubscriptionCreator creator = new DiscoverySubscriptionCreator(null, null, null, null, null, null);
         DiscoverySubscription parentSubscription = createParentSubscription();
 
         List<SubscriptionSetup> createdSubs = creator.createSubscriptionsSetups(createRefs(60), parentSubscription);
@@ -50,7 +50,7 @@ class DiscoveryTests {
 
     @Test
     void test_no_subscription_created_without_refs() {
-        DiscoverySubscriptionCreator creator = new DiscoverySubscriptionCreator(null, null, null, null);
+        DiscoverySubscriptionCreator creator = new DiscoverySubscriptionCreator(null, null, null, null, null, null);
 
         List<SubscriptionSetup> createdSubs = creator.createSubscriptionsSetups(List.of(), createParentSubscription());
         Assertions.assertTrue(createdSubs.isEmpty());
@@ -58,7 +58,7 @@ class DiscoveryTests {
 
     @Test
     void test_override_aimed_departure_time_is_copied_to_children() {
-        DiscoverySubscriptionCreator creator = new DiscoverySubscriptionCreator(null, null, null, null);
+        DiscoverySubscriptionCreator creator = new DiscoverySubscriptionCreator(null, null, null, null, null, null);
         DiscoverySubscription parentSubscription = createParentSubscription();
 
         Assertions.assertTrue(creator.createSubscriptionsSetups(createRefs(61), parentSubscription)
@@ -158,7 +158,7 @@ class DiscoveryTests {
     private static final String INBOUND_URL = "http://anshar.example";
 
     private static DiscoverySubscriptionCreator createCreator() {
-        return new DiscoverySubscriptionCreator(null, null, null, INBOUND_URL);
+        return new DiscoverySubscriptionCreator(null, null, null, null, null, INBOUND_URL);
     }
 
     private static List<String> createRefs(int nbOfRefs) {

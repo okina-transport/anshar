@@ -55,4 +55,23 @@ class SubscriptionDtoToDiscoverySubscriptionConverterTest {
         assertNotNull(target);
         assertFalse(target.isOverrideAimedDepartureTime());
     }
+
+    @Test
+    void convert_mapsFilterOnTheoreticalStops() {
+        SubscriptionDto dto = baseDto();
+        dto.setFilterOnTheoreticalStops(true);
+
+        DiscoverySubscription target = converter.convert(dto);
+
+        assertNotNull(target);
+        assertTrue(target.isFilterOnTheoreticalStops());
+    }
+
+    @Test
+    void convert_withoutFilterOnTheoreticalStops_defaultsToFalse() {
+        DiscoverySubscription target = converter.convert(baseDto());
+
+        assertNotNull(target);
+        assertFalse(target.isFilterOnTheoreticalStops());
+    }
 }
