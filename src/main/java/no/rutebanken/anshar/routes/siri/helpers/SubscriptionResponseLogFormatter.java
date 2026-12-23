@@ -76,7 +76,7 @@ public final class SubscriptionResponseLogFormatter {
         return ref != null ? ref.getValue() : "null";
     }
 
-    private static String errorText(ServiceDeliveryErrorConditionElement error) {
+    public static String errorText(ServiceDeliveryErrorConditionElement error) {
         if (error == null) {
             return "no error condition";
         }

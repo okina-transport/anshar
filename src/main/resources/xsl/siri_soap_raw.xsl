@@ -564,6 +564,7 @@
                 <xsl:element name="Siri" namespace="http://www.siri.org.uk/siri">
                     <xsl:element name="StopPointsDelivery" namespace="http://www.siri.org.uk/siri">
 
+                        <xsl:copy-of select="Answer/siril:ResponseTimestamp | Answer/siril:Status | Answer/siril:ErrorCondition" copy-namespaces="no"/>
                         <xsl:copy-of select="Answer/siril:AnnotatedStopPointRef" copy-namespaces="no">
                         </xsl:copy-of>
 
@@ -575,6 +576,7 @@
                 <xsl:element name="Siri" namespace="http://www.siri.org.uk/siri">
                     <xsl:element name="LinesDelivery" namespace="http://www.siri.org.uk/siri">
 
+                        <xsl:copy-of select="Answer/siril:ResponseTimestamp | Answer/siril:Status | Answer/siril:ErrorCondition" copy-namespaces="no"/>
                         <xsl:copy-of select="Answer/siril:AnnotatedLineRef" copy-namespaces="no">
                         </xsl:copy-of>
 
