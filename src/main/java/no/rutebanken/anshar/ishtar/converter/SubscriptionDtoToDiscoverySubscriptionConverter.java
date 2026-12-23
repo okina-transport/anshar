@@ -60,6 +60,7 @@ public class SubscriptionDtoToDiscoverySubscriptionConverter implements Converte
                 target.setActive(BooleanUtils.isTrue(source.getActive()));
                 target.setRestartTime(source.getRestartTime());
                 target.setOverrideAimedDepartureTime(BooleanUtils.isTrue(source.getOverrideAimedDepartureTime()));
+                target.setFilterOnTheoreticalStops(BooleanUtils.isTrue(source.getFilterOnTheoreticalStops()));
             } else {
                 log.warn("Subscription has no discovery url defined, discard it: {}", source);
             }
