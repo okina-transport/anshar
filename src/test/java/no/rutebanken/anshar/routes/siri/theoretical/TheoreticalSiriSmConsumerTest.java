@@ -78,7 +78,7 @@ class TheoreticalSiriSmConsumerTest extends SpringBootBaseTest {
     void readDataAndProduceSiriTest() {
         camelContext.start();
 
-        consumer.ingestSiriSmData(ThSmTrigger.CRON);
+        consumer.ingestSiriSmData();
 
         await()
                 .atMost(Durations.TEN_SECONDS)
@@ -132,6 +132,7 @@ class TheoreticalSiriSmConsumerTest extends SpringBootBaseTest {
 
         Files.write(copy, modifiedLines, StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING);
     }
+
 
     static void removeTheoreticalCsvFile() throws IOException {
         Path csvFilePath = Paths.get("src/test/resources/theoretical-data/TEST_th_sm.csv");

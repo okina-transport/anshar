@@ -4,7 +4,6 @@ import jakarta.xml.bind.JAXBException;
 import no.rutebanken.anshar.config.AnsharConfiguration;
 import no.rutebanken.anshar.data.DiscoveryCache;
 import no.rutebanken.anshar.data.MonitoredStopVisits;
-import no.rutebanken.anshar.data.SmDataOrigin;
 import no.rutebanken.anshar.data.util.CustomSiriXml;
 import no.rutebanken.anshar.metrics.PrometheusMetricsService;
 import no.rutebanken.anshar.routes.kafka.KafkaConfig;
@@ -63,13 +62,9 @@ public class StopMonitoringInbound {
     }
 
     public Collection<MonitoredStopVisit> ingestStopVisits(String datasetId, List<MonitoredStopVisit> incomingMonitoredStopVisits, Long inboundTime) {
-        return ingestStopVisits(datasetId, incomingMonitoredStopVisits, inboundTime, SmDataOrigin.REALTIME);
-    }
-
-    public Collection<MonitoredStopVisit> ingestStopVisits(String datasetId, List<MonitoredStopVisit> incomingMonitoredStopVisits, Long inboundTime, SmDataOrigin origin) {
         recordDeltaTimes(datasetId, incomingMonitoredStopVisits);
         addRealtimeStops(datasetId, incomingMonitoredStopVisits);
-        Collection<MonitoredStopVisit> result = monitoredStopVisits.addAll(datasetId, incomingMonitoredStopVisits, origin);
+        Collection<MonitoredStopVisit> result = monitoredStopVisits.addAll(datasetId, incomingMonitoredStopVisits);
         if (CollectionUtils.isNotEmpty(result)) {
             serverSubscriptionManager.pushUpdatesAsync(SiriDataType.STOP_MONITORING, new ArrayList<>(result), datasetId, inboundTime);
         }
@@ -86,10 +81,6 @@ public class StopMonitoringInbound {
     }
 
     public boolean ingestStopVisit(SubscriptionSetup subscriptionSetup, Siri incoming, Long inboundTime) {
-        return ingestStopVisit(subscriptionSetup, incoming, inboundTime, SmDataOrigin.REALTIME);
-    }
-
-    public boolean ingestStopVisit(SubscriptionSetup subscriptionSetup, Siri incoming, Long inboundTime, SmDataOrigin origin) {
         List<StopMonitoringDeliveryStructure> stopMonitoringDeliveries = incoming.getServiceDelivery().getStopMonitoringDeliveries();
         //logger.debug("Got SM-delivery: Subscription [{}] ", subscriptionSetup);
 
@@ -116,7 +107,7 @@ public class StopMonitoringInbound {
                             } else {
                                 if (sm.getMonitoredStopVisits() != null && !sm.getMonitoredStopVisits().isEmpty()) {
                                     applyImminentDepartureProximityText(sm.getMonitoredStopVisits());
-                                    addedOrUpdated.addAll(ingestStopVisits(subscriptionSetup.getDatasetId(), sm.getMonitoredStopVisits(), inboundTime, origin));
+                                    addedOrUpdated.addAll(ingestStopVisits(subscriptionSetup.getDatasetId(), sm.getMonitoredStopVisits(), inboundTime));
                                 }
                                 if (sm.getMonitoredStopVisitCancellations() != null && !sm.getMonitoredStopVisitCancellations().isEmpty()) {
                                     cancelStopVisits(subscriptionSetup.getDatasetId(), sm.getMonitoredStopVisitCancellations(), inboundTime);

@@ -382,10 +382,6 @@ public class MonitoredStopVisits extends SiriRepository<MonitoredStopVisit> {
 
     @Override
     public Collection<MonitoredStopVisit> addAll(String datasetId, List<MonitoredStopVisit> smList) {
-        return addAll(datasetId, smList, SmDataOrigin.REALTIME);
-    }
-
-    public Collection<MonitoredStopVisit> addAll(String datasetId, List<MonitoredStopVisit> smList, SmDataOrigin origin) {
         Set<SiriObjectStorageKey> changes = new HashSet<>();
         Set<MonitoredStopVisit> addedData = new HashSet<>();
 
@@ -441,14 +437,12 @@ public class MonitoredStopVisits extends SiriRepository<MonitoredStopVisit> {
 
                         existing = currentHazelcastCache.get(key);
 
-                        // theoretical data never replaces a monitored (real-time) visit
                         // if new visit's monitored status != old visit's status => update must be made
                         // else, a look on checksum is made
-                        boolean realtimeReplacedByTheoretical = origin == SmDataOrigin.THEORETICAL
-                                && StopMonitoringUtils.isMonitored(existing);
-                        updated = !realtimeReplacedByTheoretical
-                                && (StopMonitoringUtils.isMonitored(existing) != StopMonitoringUtils.isMonitored(monitoredStopVisit)
-                                        || !existingChecksum.equals(currentChecksum));
+                        updated =
+                                StopMonitoringUtils.isMonitored(existing)
+                                        != StopMonitoringUtils.isMonitored(monitoredStopVisit)
+                                        || !existingChecksum.equals(currentChecksum);
                     } else {
                         //Does not exist
                         updated = true;

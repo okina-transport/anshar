@@ -10,11 +10,8 @@ import org.springframework.stereotype.Component;
 @Slf4j
 public class TheoreticalSiriSmRoute extends BaseRouteBuilder {
 
-    private final TheoreticalSiriSmConsumer theoreticalSiriSmConsumer;
-
-    protected TheoreticalSiriSmRoute(AnsharConfiguration config, SubscriptionManager subscriptionManager, TheoreticalSiriSmConsumer theoreticalSiriSmConsumer) {
+    protected TheoreticalSiriSmRoute(AnsharConfiguration config, SubscriptionManager subscriptionManager) {
         super(config, subscriptionManager);
-        this.theoreticalSiriSmConsumer = theoreticalSiriSmConsumer;
     }
 
     @Override
@@ -30,12 +27,12 @@ public class TheoreticalSiriSmRoute extends BaseRouteBuilder {
         }
 
         singletonFrom("quartz://anshar/ingest_th_sm_data?cron=" + config.getSiriGenerationFromTheoreticalDataCron(), "ingest_th_sm_data")
-                .process(e -> theoreticalSiriSmConsumer.ingestSiriSmData(ThSmTrigger.CRON))
+                .bean(TheoreticalSiriSmConsumer.class, "ingestSiriSmData")
                 .end();
 
         singletonFrom("quartz://anshar/ingest_th_sm_data_first_launch?trigger.repeatInterval=1&trigger.repeatCount=0",
                 "ingest_th_sm_data_first_launch")
-                .process(e -> theoreticalSiriSmConsumer.ingestSiriSmData(ThSmTrigger.STARTUP))
+                .bean(TheoreticalSiriSmConsumer.class, "ingestSiriSmData")
                 .end();
     }
 }
