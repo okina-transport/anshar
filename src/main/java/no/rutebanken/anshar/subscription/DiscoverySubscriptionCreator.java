@@ -8,6 +8,7 @@ import no.rutebanken.anshar.config.ObjectType;
 import no.rutebanken.anshar.data.collections.ExtendedHazelcastService;
 import no.rutebanken.anshar.data.util.CustomStringUtils;
 import no.rutebanken.anshar.routes.mapping.StopPlaceUpdaterService;
+import no.rutebanken.anshar.routes.siri.helpers.SubscriptionResponseLogFormatter;
 import no.rutebanken.anshar.routes.siri.transformer.SiriValueTransformer;
 import no.rutebanken.anshar.subscription.helpers.RequestType;
 import no.rutebanken.anshar.util.IDUtils;
@@ -20,6 +21,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import uk.org.siri.siri21.AbstractDiscoveryDeliveryStructure;
 import uk.org.siri.siri21.Siri;
 
 import javax.xml.stream.XMLStreamException;
@@ -28,6 +30,8 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 import static no.rutebanken.anshar.routes.DiscoverySubscriptionsRouteBuilder.SEND_DISCOVERY_REQUEST_ROUTE;
+import static no.rutebanken.anshar.subscription.SubscriptionConstants.DISCOVERY_RAW_RESPONSE_PROPERTY;
+import static no.rutebanken.anshar.subscription.SubscriptionConstants.DISCOVERY_REQUEST_BODY_PROPERTY;
 import static no.rutebanken.anshar.subscription.SubscriptionConstants.DISCOVERY_SUBSCRIPTION_SERVICE_TYPE;
 
 
@@ -124,12 +128,15 @@ public class DiscoverySubscriptionCreator {
         DiscoverySubscription discoveryParams = discoverySubsOpt.get();
         List<String> referenceList = new ArrayList<>();
 
-        if (SiriDataType.STOP_MONITORING.equals(discoveryType)) {
+        if (SiriDataType.STOP_MONITORING.equals(discoveryType) && incoming.getStopPointsDelivery() != null) {
+            logProviderError(incoming.getStopPointsDelivery(), discoveryParams);
             referenceList = incoming.getStopPointsDelivery().getAnnotatedStopPointReves().stream()
                     .map(pointStructure -> pointStructure.getStopPointRef().getValue())
                     .filter(StringUtils::isNotBlank)
                     .collect(Collectors.toList());
-        } else if (SiriDataType.VEHICLE_MONITORING.equals(discoveryType) || SiriDataType.ESTIMATED_TIMETABLE.equals(discoveryType)) {
+        } else if ((SiriDataType.VEHICLE_MONITORING.equals(discoveryType) || SiriDataType.ESTIMATED_TIMETABLE.equals(discoveryType))
+                && incoming.getLinesDelivery() != null) {
+            logProviderError(incoming.getLinesDelivery(), discoveryParams);
             referenceList = incoming.getLinesDelivery().getAnnotatedLineReves().stream()
                     .map(annotatedLineRef -> annotatedLineRef.getLineRef().getValue())
                     .filter(StringUtils::isNotBlank)
@@ -147,7 +154,10 @@ public class DiscoverySubscriptionCreator {
             subscriptionInitializer.addSubscriptionsAndCreate(subscriptionsToStart);
         } else {
             if (noRefInResponse) {
-                logger.error("Discovery response received but no points found in response. id : {}", discoveryParams.getSubscriptionIdBase());
+                logger.error("Discovery response received but no points found in response. id : {}\nRequest body:\n{}\nRaw response:\n{}",
+                        discoveryParams.getSubscriptionIdBase(),
+                        e.getProperty(DISCOVERY_REQUEST_BODY_PROPERTY, String.class),
+                        e.getProperty(DISCOVERY_RAW_RESPONSE_PROPERTY, String.class));
             }
             subscriptionInitializer.createSubscriptions();
         }
@@ -215,6 +225,14 @@ public class DiscoverySubscriptionCreator {
 
         return stopPlaceUpdaterService.isKnownId(referentialId)
                 || stopPlaceUpdaterService.isKnownId(referentialId.replace(QUAY_TYPE, STOP_PLACE_TYPE));
+    }
+
+    private void logProviderError(AbstractDiscoveryDeliveryStructure delivery, DiscoverySubscription discoveryParams) {
+        if (Boolean.FALSE.equals(delivery.isStatus()) || delivery.getErrorCondition() != null) {
+            logger.error("Discovery request rejected by provider. id : {}, url : {}, requestorRef : {}, error : {}",
+                    discoveryParams.getSubscriptionIdBase(), discoveryParams.getUrl(), discoveryParams.getRequestorRef(),
+                    SubscriptionResponseLogFormatter.errorText(delivery.getErrorCondition()));
+        }
     }
 
     public List<SubscriptionSetup> createSubscriptionsSetups(List<String> referenceList, DiscoverySubscription discoveryParams) {
