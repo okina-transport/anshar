@@ -209,4 +209,8 @@ public class OutboundSubscriptionSetup implements Serializable {
     public void recordNotification(String notificationId) {
         alreadySentNotifications.put(notificationId, "1");
     }
+
+    public void forgetNotification(String notificationId) {
+        alreadySentNotifications.invalidate(notificationId);
+    }
 }
