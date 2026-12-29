@@ -182,81 +182,37 @@ public class SiriUtils {
 
     }
 
+    /**
+     * Sets the subscription ref on all the deliveries, and the subscriber ref when it is known.
+     * The subscription ref does not depend on the subscriber ref, which is empty when the client sends an empty SubscriberRef.
+     */
     public static Siri setSubscriberAndSubscriptionRef(Siri siri, OutSubscriptionIdentifier outSubscriptionIdentifier) {
-        String subscriberRef = outSubscriptionIdentifier.subscriberRef();
-        String subscriptionRef = outSubscriptionIdentifier.subscripitionRef();
-        if (StringUtils.isEmpty(subscriberRef) || siri.getServiceDelivery() == null) {
+        ServiceDelivery serviceDelivery = siri.getServiceDelivery();
+        if (serviceDelivery == null) {
             return siri;
         }
 
-        ServiceDelivery serviceDelivery = siri.getServiceDelivery();
-
-        if (!serviceDelivery.getStopMonitoringDeliveries().isEmpty()) {
-            for (StopMonitoringDeliveryStructure delivery : serviceDelivery.getStopMonitoringDeliveries()) {
-                RequestorRef subsRef = new RequestorRef();
-                subsRef.setValue(subscriberRef);
-                delivery.setSubscriberRef(subsRef);
-                SubscriptionRefStructure subscriptionRefStructure = new SubscriptionRefStructure();
-                subscriptionRefStructure.setValue(subscriptionRef);
-                delivery.setSubscriptionRef(subscriptionRefStructure);
-            }
-        }
-
-        if (!serviceDelivery.getEstimatedTimetableDeliveries().isEmpty()) {
-            for (EstimatedTimetableDeliveryStructure delivery : serviceDelivery.getEstimatedTimetableDeliveries()) {
-                RequestorRef subsRef = new RequestorRef();
-                subsRef.setValue(subscriberRef);
-                delivery.setSubscriberRef(subsRef);
-                SubscriptionRefStructure subscriptionRefStructure = new SubscriptionRefStructure();
-                subscriptionRefStructure.setValue(subscriptionRef);
-                delivery.setSubscriptionRef(subscriptionRefStructure);
-            }
-        }
-
-        if (!serviceDelivery.getVehicleMonitoringDeliveries().isEmpty()) {
-            for (VehicleMonitoringDeliveryStructure delivery : serviceDelivery.getVehicleMonitoringDeliveries()) {
-                RequestorRef subsRef = new RequestorRef();
-                subsRef.setValue(subscriberRef);
-                delivery.setSubscriberRef(subsRef);
-                SubscriptionRefStructure subscriptionRefStructure = new SubscriptionRefStructure();
-                subscriptionRefStructure.setValue(subscriptionRef);
-                delivery.setSubscriptionRef(subscriptionRefStructure);
-            }
-        }
-
-        if (!serviceDelivery.getSituationExchangeDeliveries().isEmpty()) {
-            for (SituationExchangeDeliveryStructure delivery : serviceDelivery.getSituationExchangeDeliveries()) {
-                RequestorRef subsRef = new RequestorRef();
-                subsRef.setValue(subscriberRef);
-                delivery.setSubscriberRef(subsRef);
-                SubscriptionRefStructure subscriptionRefStructure = new SubscriptionRefStructure();
-                subscriptionRefStructure.setValue(subscriptionRef);
-                delivery.setSubscriptionRef(subscriptionRefStructure);
-            }
-        }
-
-        if (!serviceDelivery.getGeneralMessageDeliveries().isEmpty()) {
-            for (GeneralMessageDeliveryStructure delivery : serviceDelivery.getGeneralMessageDeliveries()) {
-                RequestorRef subsRef = new RequestorRef();
-                subsRef.setValue(subscriberRef);
-                delivery.setSubscriberRef(subsRef);
-                SubscriptionRefStructure subscriptionRefStructure = new SubscriptionRefStructure();
-                subscriptionRefStructure.setValue(subscriptionRef);
-                delivery.setSubscriptionRef(subscriptionRefStructure);
-            }
-        }
-
-        if (!serviceDelivery.getFacilityMonitoringDeliveries().isEmpty()) {
-            for (FacilityMonitoringDeliveryStructure delivery : serviceDelivery.getFacilityMonitoringDeliveries()) {
-                RequestorRef subsRef = new RequestorRef();
-                subsRef.setValue(subscriberRef);
-                delivery.setSubscriberRef(subsRef);
-                SubscriptionRefStructure subscriptionRefStructure = new SubscriptionRefStructure();
-                subscriptionRefStructure.setValue(subscriptionRef);
-                delivery.setSubscriptionRef(subscriptionRefStructure);
-            }
-        }
+        Stream.of(
+                        serviceDelivery.getStopMonitoringDeliveries(),
+                        serviceDelivery.getEstimatedTimetableDeliveries(),
+                        serviceDelivery.getVehicleMonitoringDeliveries(),
+                        serviceDelivery.getSituationExchangeDeliveries(),
+                        serviceDelivery.getGeneralMessageDeliveries(),
+                        serviceDelivery.getFacilityMonitoringDeliveries())
+                .flatMap(List::stream)
+                .forEach(delivery -> setRefs(delivery, outSubscriptionIdentifier));
         return siri;
+    }
+
+    private static void setRefs(AbstractServiceDeliveryStructure delivery, OutSubscriptionIdentifier outSubscriptionIdentifier) {
+        if (StringUtils.isNotEmpty(outSubscriptionIdentifier.subscriberRef())) {
+            RequestorRef subscriberRef = new RequestorRef();
+            subscriberRef.setValue(outSubscriptionIdentifier.subscriberRef());
+            delivery.setSubscriberRef(subscriberRef);
+        }
+        SubscriptionRefStructure subscriptionRef = new SubscriptionRefStructure();
+        subscriptionRef.setValue(outSubscriptionIdentifier.subscripitionRef());
+        delivery.setSubscriptionRef(subscriptionRef);
     }
 
     public static List<MonitoredStopVisit> extractStopVisits(Siri siri) {
