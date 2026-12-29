@@ -30,29 +30,29 @@ class StopMonitoringUtilsTest {
     private static final ZonedDateTime NOW = ZonedDateTime.parse("2026-11-27T10:00:00+01:00");
 
     @Test
-    void imminentArrivalSetsProximityText() {
-        MonitoredStopVisit visit = buildStopVisitWithTimes(NOW.plusSeconds(30), NOW.plusSeconds(600));
+    void imminentDepartureSetsProximityTextEvenIfArrivalPast() {
+        MonitoredStopVisit visit = buildStopVisitWithTimes(NOW.minusSeconds(10), NOW.plusSeconds(30));
         StopMonitoringUtils.setImminentDepartureProximityText(List.of(visit), NOW);
         assertEquals("Départ proche", proximityText(visit));
     }
 
     @Test
-    void distantArrivalDoesNotSetProximityTextEvenIfDepartureImminent() {
-        MonitoredStopVisit visit = buildStopVisitWithTimes(NOW.plusSeconds(60), NOW.plusSeconds(10));
+    void distantDepartureDoesNotSetProximityTextEvenIfArrivalImminent() {
+        MonitoredStopVisit visit = buildStopVisitWithTimes(NOW.plusSeconds(10), NOW.plusSeconds(60));
         StopMonitoringUtils.setImminentDepartureProximityText(List.of(visit), NOW);
         assertNull(proximityText(visit));
     }
 
     @Test
-    void imminentDepartureUsedWhenArrivalAbsent() {
-        MonitoredStopVisit visit = buildStopVisitWithTimes(null, NOW.plusSeconds(59));
+    void imminentArrivalUsedWhenDepartureAbsent() {
+        MonitoredStopVisit visit = buildStopVisitWithTimes(NOW.plusSeconds(59), null);
         StopMonitoringUtils.setImminentDepartureProximityText(List.of(visit), NOW);
         assertEquals("Départ proche", proximityText(visit));
     }
 
     @Test
-    void distantDepartureWhenArrivalAbsentDoesNotSetProximityText() {
-        MonitoredStopVisit visit = buildStopVisitWithTimes(null, NOW.plusSeconds(120));
+    void distantArrivalWhenDepartureAbsentDoesNotSetProximityText() {
+        MonitoredStopVisit visit = buildStopVisitWithTimes(NOW.plusSeconds(120), null);
         StopMonitoringUtils.setImminentDepartureProximityText(List.of(visit), NOW);
         assertNull(proximityText(visit));
     }
@@ -68,22 +68,22 @@ class StopMonitoringUtilsTest {
     }
 
     @Test
-    void pastArrivalDoesNotSetProximityText() {
-        MonitoredStopVisit visit = buildStopVisitWithTimes(NOW.minusSeconds(10), NOW.plusSeconds(30));
+    void pastDepartureDoesNotSetProximityTextEvenIfArrivalImminent() {
+        MonitoredStopVisit visit = buildStopVisitWithTimes(NOW.plusSeconds(30), NOW.minusSeconds(10));
         StopMonitoringUtils.setImminentDepartureProximityText(List.of(visit), NOW);
         assertNull(proximityText(visit));
     }
 
     @Test
-    void arrivalExactlyNowDoesNotSetProximityText() {
-        MonitoredStopVisit visit = buildStopVisitWithTimes(NOW, null);
+    void departureExactlyNowDoesNotSetProximityText() {
+        MonitoredStopVisit visit = buildStopVisitWithTimes(null, NOW);
         StopMonitoringUtils.setImminentDepartureProximityText(List.of(visit), NOW);
         assertNull(proximityText(visit));
     }
 
     @Test
-    void pastDepartureWhenArrivalAbsentDoesNotSetProximityText() {
-        MonitoredStopVisit visit = buildStopVisitWithTimes(null, NOW.minusSeconds(5));
+    void pastArrivalWhenDepartureAbsentDoesNotSetProximityText() {
+        MonitoredStopVisit visit = buildStopVisitWithTimes(NOW.minusSeconds(5), null);
         StopMonitoringUtils.setImminentDepartureProximityText(List.of(visit), NOW);
         assertNull(proximityText(visit));
     }
