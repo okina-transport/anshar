@@ -24,7 +24,7 @@ public class StopMonitoringUtils {
 
     /**
      * Sets ArrivalProximityText to "Départ proche" on each visit whose expected time at stop
-     * (ExpectedArrivalTime, or ExpectedDepartureTime when ExpectedArrivalTime is null)
+     * (ExpectedDepartureTime, or ExpectedArrivalTime when ExpectedDepartureTime is null)
      * is strictly in the future and less than {@link #IMMINENT_DEPARTURE_THRESHOLD} after {@code now}.
      */
     public static void setImminentDepartureProximityText(List<MonitoredStopVisit> stopVisits, ZonedDateTime now) {
@@ -73,7 +73,7 @@ public class StopMonitoringUtils {
     }
 
     /**
-     * @return ExpectedArrivalTime of the monitored call, or ExpectedDepartureTime when ExpectedArrivalTime is null
+     * @return ExpectedDepartureTime of the monitored call, or ExpectedArrivalTime when ExpectedDepartureTime is null
      */
     public static Optional<ZonedDateTime> getExpectedTimeAtStop(MonitoredStopVisit stopVisit) {
         if (stopVisit == null || stopVisit.getMonitoredVehicleJourney() == null
@@ -81,7 +81,7 @@ public class StopMonitoringUtils {
             return Optional.empty();
         }
         MonitoredCallStructure call = stopVisit.getMonitoredVehicleJourney().getMonitoredCall();
-        return Optional.ofNullable(call.getExpectedArrivalTime() != null ? call.getExpectedArrivalTime() : call.getExpectedDepartureTime());
+        return Optional.ofNullable(call.getExpectedDepartureTime() != null ? call.getExpectedDepartureTime() : call.getExpectedArrivalTime());
     }
 
     public static boolean isMonitored(MonitoredStopVisit stopVisit) {
