@@ -268,7 +268,7 @@ public class CamelRouteManager {
      * Rules :
      * - arrivalStatus or departureStatus in (cancelled, arrived, departed) => kept
      * - first notification for this passage => kept
-     * - expectedTime - aimedTime  < changeBeforeUpdate => kept
+     * - |expectedTime - aimedTime| >= changeBeforeUpdate (late or early) => kept
      * - otherwise : removed
      *
      * @param stopVisit            the vehicleJourney to check
@@ -310,7 +310,7 @@ public class CamelRouteManager {
         long expectedDepartureTime = vehicleJourney.getMonitoredCall().getExpectedDepartureTime().toInstant().toEpochMilli() / 1000;
         long aimedDepartureTime = vehicleJourney.getMonitoredCall().getAimedDepartureTime().toInstant().toEpochMilli() / 1000;
 
-        return (expectedDepartureTime - aimedDepartureTime) >= outboundSubscription.getChangeBeforeUpdates();
+        return Math.abs(expectedDepartureTime - aimedDepartureTime) >= outboundSubscription.getChangeBeforeUpdates();
 
     }
 
@@ -437,7 +437,7 @@ public class CamelRouteManager {
             long expectedDepartureTime = vehicleActivityStructure.getMonitoredVehicleJourney().getMonitoredCall().getExpectedDepartureTime().toInstant().toEpochMilli() / 1000;
             long aimedDepartureTime = vehicleActivityStructure.getMonitoredVehicleJourney().getMonitoredCall().getAimedDepartureTime().toInstant().toEpochMilli() / 1000;
 
-            return (expectedDepartureTime - aimedDepartureTime) > outboundSubscriptionSetup.getChangeBeforeUpdates();
+            return Math.abs(expectedDepartureTime - aimedDepartureTime) < outboundSubscriptionSetup.getChangeBeforeUpdates();
         }
         return false;
     }
